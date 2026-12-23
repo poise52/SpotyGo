@@ -5,30 +5,11 @@ import (
 	"io"
 	"log/slog"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"spotygo/internal/domain"
 )
-
-type memorySessions struct {
-	mu    sync.Mutex
-	saved domain.PlaybackSession
-}
-
-func (m *memorySessions) Load() (domain.PlaybackSession, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.saved, nil
-}
-
-func (m *memorySessions) Save(session domain.PlaybackSession) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.saved = session
-	return nil
-}
 
 func openSession(t *testing.T, sessions *memorySessions, catalog *fakeCatalog) (*Player, *fakeEngine) {
 	t.Helper()
@@ -244,11 +225,4 @@ func TestDamagedSessionListIsIgnored(t *testing.T) {
 			t.Fatalf("%s list was accepted", name)
 		}
 	}
-}
-
-func firstURI(tracks []domain.Track) string {
-	if len(tracks) == 0 {
-		return ""
-	}
-	return tracks[0].URI
 }

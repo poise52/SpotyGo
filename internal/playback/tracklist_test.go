@@ -2,25 +2,12 @@ package playback
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"testing"
 
 	"spotygo/internal/domain"
 )
-
-func makeTracks(count int) []domain.Track {
-	tracks := make([]domain.Track, count)
-	for i := range tracks {
-		tracks[i] = domain.Track{
-			ID:   fmt.Sprintf("t%d", i),
-			URI:  fmt.Sprintf("spotify:track:t%d", i),
-			Name: fmt.Sprintf("Track %d", i),
-		}
-	}
-	return tracks
-}
 
 func sequence() func() string {
 	next := 0
