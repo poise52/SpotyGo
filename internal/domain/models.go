@@ -90,3 +90,9 @@ type Credentials struct {
 	Username string `json:"username"`
 	AuthData []byte `json:"authData"`
 }
+
+type DeviceAuthInfo struct {
+	URL       string `json:"url"`
+	Code      string `json:"code"`
+	ExpiresAt string `json:"expiresAt"`
+}

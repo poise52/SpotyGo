@@ -1,0 +1,327 @@
+package spotify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+
+	"spotygo/internal/domain"
+	"spotygo/internal/storage"
+
+	"github.com/devgianlu/go-librespot/daemon"
+	"github.com/devgianlu/go-librespot/mpris"
+)
+
+type Engine struct {
+	log        *slog.Logger
+	store      *storage.StateStore
+	bus        domain.EventBus
+	deviceName string
+
+	mu        sync.Mutex
+	bridge    *bridgeServer
+	daemonApp *daemon.App
+	cancelRun context.CancelFunc
+	runDone   chan struct{}
+}
+
+var _ domain.PlayerEngine = (*Engine)(nil)
+
+func NewEngine(log *slog.Logger, store *storage.StateStore, bus domain.EventBus, deviceName string) *Engine {
+	return &Engine{
+		log:        log,
+		store:      store,
+		bus:        bus,
+		deviceName: deviceName,
+	}
+}
+
+func (e *Engine) RestoreSession(ctx context.Context) (domain.AuthStatus, error) {
+	if !e.store.HasCredentials() {
+		return domain.AuthStatus{Authenticated: false}, nil
+	}
+
+	if err := e.startDaemon("zeroconf"); err != nil {
+		return domain.AuthStatus{}, err
+	}
+	return e.AuthStatus(), nil
+}
+
+func (e *Engine) LoginOAuth(ctx context.Context) (domain.AuthStatus, error) {
+	if err := e.startDaemon("device_auth"); err != nil {
+		return domain.AuthStatus{}, err
+	}
+	return e.AuthStatus(), nil
+}
+
+func (e *Engine) StartZeroconf(ctx context.Context) error {
+	return e.startDaemon("zeroconf")
+}
+
+func (e *Engine) Logout(ctx context.Context) error {
+	e.stopDaemon()
+
+	if err := e.store.ClearCredentials(); err != nil {
+		return fmt.Errorf("clear credentials: %w", err)
+	}
+
+	if e.bus != nil {
+		e.bus.Emit(domain.EventAuthCode, nil)
+		e.bus.Emit(domain.EventAuthChanged, domain.AuthStatus{Authenticated: false})
+		e.bus.Emit(domain.EventPlayerState, domain.PlayerState{
+			Status:     domain.StatusStopped,
+			Volume:     80,
+			Repeat:     domain.RepeatOff,
+			DeviceName: e.deviceName,
+		})
+	}
+	return nil
+}
+
+func (e *Engine) startDaemon(credType string) error {
+	e.stopDaemon()
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	logger := newSlogAdapter(e.log.With("component", "librespot"))
+	bridge := newBridgeServer(e.log, e.bus, e.deviceName)
+
+	var mediaPlayer mpris.Server
+	if np, err := mpris.NewServer(logger); err == nil {
+		mediaPlayer = np
+	} else {
+		e.log.Warn("macOS Now Playing unavailable, falling back to dummy", "error", err)
+		mediaPlayer = mpris.DummyServer{}
+	}
+
+	cfg := &daemon.Config{
+		DeviceName:            e.deviceName,
+		DeviceType:            "computer",
+		AudioBackend:          "audio-toolbox",
+		Bitrate:               320,
+		VolumeSteps:           100,
+		InitialVolume:         80,
+		ImageSize:             "large",
+		NormalisationDisabled: false,
+		Metadata: daemon.MetadataConfig{
+			Enabled:   true,
+			MaxTracks: 500,
+		},
+		Search: daemon.SearchConfig{
+			Enabled: true,
+		},
+		Credentials: daemon.CredentialsConfig{
+			Type: credType,
+			Zeroconf: daemon.ZeroconfCredentials{
+				PersistCredentials: true,
+			},
+		},
+	}
+
+	app, err := daemon.New(&daemon.Options{
+		Logger:      logger,
+		Config:      cfg,
+		StateStore:  e.store,
+		APIServer:   bridge,
+		MediaPlayer: mediaPlayer,
+	})
+	if err != nil {
+		_ = bridge.Close()
+		return fmt.Errorf("init go-librespot daemon: %w", err)
+	}
+
+	runCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+
+	e.bridge = bridge
+	e.daemonApp = app
+	e.cancelRun = cancel
+	e.runDone = done
+
+	go func() {
+		defer close(done)
+		if err := app.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
+			e.log.Error("go-librespot daemon stopped with error", "error", err)
+			e.emitDaemonError(err)
+		}
+	}()
+
+	return nil
+}
+
+func (e *Engine) stopDaemon() {
+	e.mu.Lock()
+	cancel := e.cancelRun
+	app := e.daemonApp
+	done := e.runDone
+	e.cancelRun = nil
+	e.daemonApp = nil
+	e.bridge = nil
+	e.runDone = nil
+	e.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if app != nil {
+		_ = app.Close()
+	}
+	if done != nil {
+		<-done
+	}
+}
+
+func (e *Engine) Request(ctx context.Context, reqType daemon.ApiRequestType, data any) (any, error) {
+	e.mu.Lock()
+	bridge := e.bridge
+	e.mu.Unlock()
+
+	if bridge == nil {
+		return nil, domain.ErrNotAuthenticated
+	}
+	return bridge.Request(ctx, reqType, data)
+}
+
+func (e *Engine) Play(ctx context.Context, uri string, contextURI string) error {
+	if uri == "" && contextURI == "" {
+		return domain.ErrInvalidURI
+	}
+
+	payload := daemon.ApiPlay{Uri: uri}
+	if contextURI != "" {
+		payload = daemon.ApiPlay{
+			Uri:       contextURI,
+			SkipToUri: uri,
+		}
+	}
+
+	_, err := e.Request(ctx, daemon.ApiRequestTypePlay, payload)
+	return err
+}
+
+func (e *Engine) Resume(ctx context.Context) error {
+	_, err := e.Request(ctx, daemon.ApiRequestTypeResume, nil)
+	return err
+}
+
+func (e *Engine) Pause(ctx context.Context) error {
+	_, err := e.Request(ctx, daemon.ApiRequestTypePause, nil)
+	return err
+}
+
+func (e *Engine) TogglePlay(ctx context.Context) error {
+	_, err := e.Request(ctx, daemon.ApiRequestTypePlayPause, nil)
+	return err
+}
+
+func (e *Engine) Next(ctx context.Context) error {
+	_, err := e.Request(ctx, daemon.ApiRequestTypeNext, daemon.ApiNext{})
+	return err
+}
+
+func (e *Engine) Prev(ctx context.Context) error {
+	allowSeek := true
+	_, err := e.Request(ctx, daemon.ApiRequestTypePrev, daemon.ApiPrev{AllowSeeking: &allowSeek})
+	return err
+}
+
+func (e *Engine) Seek(ctx context.Context, positionMs int64) error {
+	if positionMs < 0 {
+		positionMs = 0
+	}
+	_, err := e.Request(ctx, daemon.ApiRequestTypeSeek, daemon.ApiSeek{Position: positionMs})
+	return err
+}
+
+func (e *Engine) SetVolume(ctx context.Context, volume int) error {
+	if volume < 0 {
+		volume = 0
+	}
+	if volume > 100 {
+		volume = 100
+	}
+	_, err := e.Request(ctx, daemon.ApiRequestTypeSetVolume, daemon.ApiSetVolume{Volume: int32(volume)})
+	return err
+}
+
+func (e *Engine) SetShuffle(ctx context.Context, enabled bool) error {
+	_, err := e.Request(ctx, daemon.ApiRequestTypeSetShufflingContext, enabled)
+	return err
+}
+
+func (e *Engine) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
+	switch mode {
+	case domain.RepeatTrack:
+		_, err := e.Request(ctx, daemon.ApiRequestTypeSetRepeatingTrack, true)
+		return err
+	case domain.RepeatContext:
+		if _, err := e.Request(ctx, daemon.ApiRequestTypeSetRepeatingTrack, false); err != nil {
+			return err
+		}
+		_, err := e.Request(ctx, daemon.ApiRequestTypeSetRepeatingContext, true)
+		return err
+	default:
+		if _, err := e.Request(ctx, daemon.ApiRequestTypeSetRepeatingTrack, false); err != nil {
+			return err
+		}
+		_, err := e.Request(ctx, daemon.ApiRequestTypeSetRepeatingContext, false)
+		return err
+	}
+}
+
+func (e *Engine) AddToQueue(ctx context.Context, trackURI string) error {
+	if trackURI == "" {
+		return domain.ErrInvalidURI
+	}
+	_, err := e.Request(ctx, daemon.ApiRequestTypeAddToQueue, trackURI)
+	return err
+}
+
+func (e *Engine) AuthStatus() domain.AuthStatus {
+	e.mu.Lock()
+	bridge := e.bridge
+	e.mu.Unlock()
+	if bridge == nil {
+		return domain.AuthStatus{Authenticated: false}
+	}
+	return bridge.AuthStatus()
+}
+
+func (e *Engine) State() domain.PlayerState {
+	e.mu.Lock()
+	bridge := e.bridge
+	e.mu.Unlock()
+	if bridge == nil {
+		return domain.PlayerState{
+			Status:     domain.StatusStopped,
+			Volume:     80,
+			Repeat:     domain.RepeatOff,
+			DeviceName: e.deviceName,
+		}
+	}
+	return bridge.State()
+}
+
+func (e *Engine) Close() error {
+	e.stopDaemon()
+	return nil
+}
+
+func (e *Engine) emitDaemonError(err error) {
+	if e.bus == nil {
+		return
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "premium"):
+		e.bus.Emit(domain.EventAppError, domain.NewAppError(domain.ErrCodePremiumRequired, "Нужен Spotify Premium для воспроизведения", err))
+	case strings.Contains(msg, "network") || strings.Contains(msg, "dial") || strings.Contains(msg, "eof"):
+		e.bus.Emit(domain.EventAppError, domain.NewAppError(domain.ErrCodeNetwork, "Сетевая ошибка Spotify", err))
+	default:
+		e.bus.Emit(domain.EventAppError, domain.NewAppError(domain.ErrCodeUnknown, err.Error(), err))
+	}
+}
