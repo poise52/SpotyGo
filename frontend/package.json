@@ -10,6 +10,8 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@lucide/vue": "^1.96.0",
     "@pinia/nuxt": "1.0.4",
     "@tailwindcss/vite": "^4.3.5",
