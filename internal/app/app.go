@@ -11,6 +11,7 @@ import (
 
 	"spotygo/internal/api"
 	"spotygo/internal/domain"
+	"spotygo/internal/nowplaying"
 	"spotygo/internal/playback"
 	"spotygo/internal/service"
 	"spotygo/internal/soloist"
@@ -139,6 +140,10 @@ func Run(embeddedAssets fs.FS) error {
 	bus.SetApp(wailsApp)
 	authClient.SetURLOpener(wailsApp.Browser.OpenURL)
 	authService.SetURLOpener(wailsApp.Browser.OpenURL)
+
+	mediaSession := nowplaying.NewSession(logger, playerService, application.InvokeAsync)
+	bus.ObservePlayer(mediaSession.Publish)
+	mediaSession.Start()
 
 	go func() {
 		if err := soloistEngine.Start(context.Background()); err != nil {

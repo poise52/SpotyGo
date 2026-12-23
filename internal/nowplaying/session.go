@@ -1,0 +1,204 @@
+package nowplaying
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"spotygo/internal/domain"
+)
+
+const (
+	commandTimeout   = 15 * time.Second
+	coverTimeout     = 10 * time.Second
+	coverLimit       = 4 << 20
+	positionAccuracy = time.Second
+)
+
+type Controls interface {
+	TogglePlay(ctx context.Context) error
+	Next(ctx context.Context) error
+	Prev(ctx context.Context) error
+	Seek(ctx context.Context, positionMs int64) error
+}
+
+type display interface {
+	attach(commands commands) error
+	show(item item, cover []byte)
+}
+
+type commands struct {
+	play, pause, toggle, next, previous func()
+	seek                                func(position time.Duration)
+}
+
+type Session struct {
+	log      *slog.Logger
+	controls Controls
+	onMain   func(func())
+	display  display
+	fetch    func(ctx context.Context, url string) ([]byte, error)
+
+	mu       sync.Mutex
+	attached bool
+	latest   item
+	shown    item
+	coverURL string
+	cover    []byte
+}
+
+func NewSession(log *slog.Logger, controls Controls, onMain func(func())) *Session {
+	return &Session{
+		log:      log,
+		controls: controls,
+		onMain:   onMain,
+		display:  newDisplay(),
+		fetch:    fetchCover,
+		latest:   item{status: domain.StatusStopped},
+	}
+}
+
+func (s *Session) Start() {
+	s.onMain(func() {
+		err := s.display.attach(commands{
+			play:     func() { s.toggleUnless(true) },
+			pause:    func() { s.toggleUnless(false) },
+			toggle:   func() { s.run("toggle", s.controls.TogglePlay) },
+			next:     func() { s.run("next", s.controls.Next) },
+			previous: func() { s.run("previous", s.controls.Prev) },
+			seek: func(position time.Duration) {
+				s.run("seek", func(ctx context.Context) error { return s.controls.Seek(ctx, position.Milliseconds()) })
+			},
+		})
+		if errors.Is(err, errors.ErrUnsupported) {
+			return
+		}
+		if err != nil {
+			s.log.Warn("media keys unavailable", "error", err)
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.attached = true
+		s.presentLocked()
+	})
+}
+
+func (s *Session) Publish(state domain.PlayerState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.latest = newItem(state, time.Now())
+	if s.attached && !s.latest.continues(s.shown) {
+		s.presentLocked()
+	}
+}
+
+func (s *Session) presentLocked() {
+	s.shown = s.latest
+	if s.coverURL != s.shown.coverURL {
+		s.coverURL, s.cover = s.shown.coverURL, nil
+		if s.coverURL != "" {
+			go s.loadCover(s.coverURL)
+		}
+	}
+	current, cover := s.shown, s.cover
+	s.onMain(func() { s.display.show(current, cover) })
+}
+
+func (s *Session) loadCover(url string) {
+	ctx, cancel := context.WithTimeout(context.Background(), coverTimeout)
+	defer cancel()
+	cover, err := s.fetch(ctx, url)
+	if err != nil {
+		s.log.Warn("load now playing cover failed", "error", err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.coverURL == url {
+		s.cover = cover
+		s.presentLocked()
+	}
+}
+
+func (s *Session) toggleUnless(playing bool) {
+	s.mu.Lock()
+	current := s.latest.playing()
+	s.mu.Unlock()
+	if current != playing {
+		s.run("toggle", s.controls.TogglePlay)
+	}
+}
+
+func (s *Session) run(name string, action func(context.Context) error) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+		defer cancel()
+		if err := action(ctx); err != nil {
+			s.log.Warn("media key failed", "command", name, "error", err)
+		}
+	}()
+}
+
+func fetchCover(ctx context.Context, url string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("cover returned %s", response.Status)
+	}
+	return io.ReadAll(io.LimitReader(response.Body, coverLimit))
+}
+
+type item struct {
+	title, artist, album, coverURL string
+	status                         domain.PlaybackStatus
+	duration, position             time.Duration
+	takenAt                        time.Time
+}
+
+func newItem(state domain.PlayerState, now time.Time) item {
+	if state.Track == nil {
+		return item{status: domain.StatusStopped, takenAt: now}
+	}
+	artists := make([]string, len(state.Track.Artists))
+	for i, artist := range state.Track.Artists {
+		artists[i] = artist.Name
+	}
+	return item{
+		title:    state.Track.Name,
+		artist:   strings.Join(artists, ", "),
+		album:    state.Track.Album.Name,
+		coverURL: state.Track.Album.ImageURL,
+		status:   state.Status,
+		duration: time.Duration(state.DurationMs) * time.Millisecond,
+		position: time.Duration(state.PositionAt(now.UnixMilli())) * time.Millisecond,
+		takenAt:  now,
+	}
+}
+
+func (i item) playing() bool {
+	return i.status == domain.StatusPlaying || i.status == domain.StatusLoading
+}
+
+func (i item) continues(previous item) bool {
+	expected := previous.position
+	if previous.status == domain.StatusPlaying {
+		expected += i.takenAt.Sub(previous.takenAt)
+	}
+	drift := (i.position - expected).Abs()
+	previous.position, previous.takenAt = i.position, i.takenAt
+	return i == previous && drift < positionAccuracy
+}

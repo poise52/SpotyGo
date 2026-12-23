@@ -1,0 +1,13 @@
+//go:build !darwin || !purego
+
+package nowplaying
+
+import "errors"
+
+type unsupportedDisplay struct{}
+
+func newDisplay() display { return unsupportedDisplay{} }
+
+func (unsupportedDisplay) attach(commands) error { return errors.ErrUnsupported }
+
+func (unsupportedDisplay) show(item, []byte) {}
