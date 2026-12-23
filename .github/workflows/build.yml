@@ -111,7 +111,17 @@ jobs:
         with:
           path: dist-artifacts
 
+      - name: Collect release files
+        run: |
+          mkdir release
+          mv dist-artifacts/SpotyGo-macos-arm64/SpotyGo.dmg release/SpotyGo-macos-arm64.dmg
+          mv dist-artifacts/SpotyGo-windows-amd64/SpotyGo.exe release/SpotyGo-windows-amd64.exe
+          chmod +x dist-artifacts/SpotyGo-linux-amd64/SpotyGo
+          tar -czf release/SpotyGo-linux-amd64.tar.gz -C dist-artifacts/SpotyGo-linux-amd64 SpotyGo
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist-artifacts/**/*
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
