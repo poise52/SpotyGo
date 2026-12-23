@@ -64,7 +64,7 @@ func (p *Player) playNative(ctx context.Context, start func() error) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.dropListLocked()
+	p.dropSourceLocked()
 	p.publishLocked()
 	return nil
 }
@@ -134,9 +134,9 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.dropListLocked()
+	p.dropSourceLocked()
 	p.list = list
-	p.listStarted = time.Now()
+	p.sourceStarted = time.Now()
 	if sourceURI == likedTracksURI {
 		extendCtx, stop := context.WithCancel(p.ctx)
 		p.stopExtend = stop
@@ -190,7 +190,7 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 		p.mu.Unlock()
 		return p.playListCurrent(ctx)
 	}
-	contextURI, native := p.raw.ContextURI, slices.Clone(p.view.Queue)
+	contextURI, native, current := p.raw.ContextURI, slices.Clone(p.view.Queue), p.station
 	p.mu.Unlock()
 
 	position := slices.IndexFunc(native, func(item domain.Track) bool {
@@ -207,7 +207,16 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 	tail := slices.DeleteFunc(native[position:], func(item domain.Track) bool {
 		return item.QueueID != "" || item.QueueSource != track.QueueSource
 	})
-	return p.playTracks(ctx, tail, track.URI, contextURI)
+	if current == nil {
+		return p.playTracks(ctx, tail, track.URI, contextURI)
+	}
+	if err := p.playTracks(ctx, tail, track.URI, current.uri); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.enterStationLocked(current)
+	return nil
 }
 
 func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
@@ -257,7 +266,7 @@ func (p *Player) playListCurrent(ctx context.Context) error {
 		return domain.ErrTrackUnavailable
 	}
 	uri := p.list.current().URI
-	p.listStarted = time.Now()
+	p.sourceStarted = time.Now()
 	p.outsideList = false
 	p.handoff = nil
 	p.publishLocked()
@@ -293,7 +302,7 @@ func (p *Player) Stop(ctx context.Context) error {
 
 	p.mu.Lock()
 	active := p.active
-	p.dropListLocked()
+	p.dropSourceLocked()
 	p.queue = nil
 	p.history = nil
 	p.handoff = nil
@@ -334,7 +343,11 @@ func (p *Player) Next(ctx context.Context) error {
 			return p.playListCurrent(ctx)
 		}
 	}
+	exhausted, current := p.stationExhaustedLocked(), p.station
 	p.mu.Unlock()
+	if exhausted {
+		return p.advanceStation(ctx, current)
+	}
 	return p.engine.Next(ctx)
 }
 

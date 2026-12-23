@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
-import type { Album, Artist, Playlist, SearchResult, Track, TrackPage } from '~/bindings/spotygo/internal/domain/models'
+import type { Album, Artist, Playlist, SearchResult, TrackPage } from '~/bindings/spotygo/internal/domain/models'
 import { useLikes } from '~/composables/library/useLikes'
 import { useSavedLibrary } from '~/composables/library/useSavedLibrary'
 import { useTrackPager } from '~/composables/library/useTrackPager'
@@ -23,7 +23,6 @@ export const useLibraryStore = defineStore('library', () => {
   const activePlaylist = ref<Playlist | null>(null)
   const activeAlbum = ref<Album | null>(null)
   const activeArtist = ref<Artist | null>(null)
-  const radioSeedTrack = ref<Track | null>(null)
   const activeContextUri = ref('')
   const artistAlbums = ref<Album[]>([])
   const loadingArtistAlbums = ref(false)
@@ -46,7 +45,6 @@ export const useLibraryStore = defineStore('library', () => {
     if (entry.playlist) void openPlaylist(entry.playlist, false)
     else if (entry.album) void openAlbum(entry.album, false)
     else if (entry.artist) void openArtist(entry.artist, false)
-    else if (entry.track) void openTrackRadio(entry.track, false)
     else if (entry.view === 'liked') void openLiked(false)
     else if (entry.view === 'search') void openSearch(entry.query ?? '', false)
     else openHome(false)
@@ -58,7 +56,6 @@ export const useLibraryStore = defineStore('library', () => {
     activePlaylist.value = entry.playlist ?? null
     activeAlbum.value = entry.album ?? null
     activeArtist.value = entry.artist ?? null
-    radioSeedTrack.value = entry.track ?? null
     activeContextUri.value = contextUri
     artistAlbums.value = []
     loadingArtistAlbums.value = false
@@ -132,14 +129,6 @@ export const useLibraryStore = defineStore('library', () => {
     if (seq !== viewSeq) return
     artistAlbums.value = albums
     loadingArtistAlbums.value = false
-  }
-
-  async function openTrackRadio(track: Track, recordHistory = true) {
-    enterView({ view: 'radio', track }, `spotify:station:track:${track.id}`, recordHistory)
-    await openTracks(
-      (offset) => LibraryService.GetTrackRadio(track.uri, offset, TRACK_PAGE_SIZE),
-      'toast.loadRadioFailed',
-    )
   }
 
   async function openSearch(query: string, recordHistory = true) {
@@ -228,7 +217,6 @@ export const useLibraryStore = defineStore('library', () => {
     activePlaylist,
     activeAlbum,
     activeArtist,
-    radioSeedTrack,
     activeContextUri,
     artistAlbums,
     loadingArtistAlbums,
@@ -243,7 +231,6 @@ export const useLibraryStore = defineStore('library', () => {
     openPlaylist,
     openAlbum,
     openArtist,
-    openTrackRadio,
     openSearch,
     search,
     reset,

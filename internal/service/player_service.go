@@ -40,6 +40,14 @@ func (s *PlayerService) PlayTracks(ctx context.Context, tracks []domain.Track, s
 	return s.player.PlayTracks(ctx, tracks, startURI, sourceURI)
 }
 
+func (s *PlayerService) PlayWave(ctx context.Context) error {
+	return s.player.PlayWave(ctx)
+}
+
+func (s *PlayerService) PlayRadio(ctx context.Context, seed domain.Track) error {
+	return s.player.PlayRadio(ctx, seed)
+}
+
 func (s *PlayerService) TogglePlay(ctx context.Context) error {
 	return s.player.Toggle(ctx)
 }

@@ -54,7 +54,7 @@ type LibraryProvider interface {
 	GetRecentlyPlayed(ctx context.Context, limit int) ([]Track, error)
 	GetTracks(ctx context.Context, trackIDs []string) ([]Track, error)
 	GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (TrackPage, error)
-	GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (TrackPage, error)
+	GetTopTracks(ctx context.Context, limit int) ([]Track, error)
 	GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error)
 	SetLiked(ctx context.Context, uri string, liked bool) error
 	AddTrackToPlaylist(ctx context.Context, playlistURI, trackURI string) error

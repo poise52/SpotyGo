@@ -71,10 +71,12 @@ func (p *Player) armHandoffLocked() {
 		p.handoffTimer.Stop()
 		p.handoffTimer = nil
 	}
-	if !p.canHandOffLocked() {
-		return
+	switch {
+	case p.canHandOffLocked():
+		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-handoffLead), p.handOffDue)
+	case p.canContinueStationLocked():
+		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-stationLead), p.continueStation)
 	}
-	p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-handoffLead), p.handOffDue)
 }
 
 func (p *Player) canHandOffLocked() bool {

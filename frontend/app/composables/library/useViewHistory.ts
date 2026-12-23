@@ -1,20 +1,19 @@
-import type { Album, Artist, Playlist, Track } from '~/bindings/spotygo/internal/domain/models'
+import type { Album, Artist, Playlist } from '~/bindings/spotygo/internal/domain/models'
 
-export type LibraryView = 'home' | 'liked' | 'playlist' | 'album' | 'artist' | 'search' | 'radio'
+export type LibraryView = 'home' | 'liked' | 'playlist' | 'album' | 'artist' | 'search'
 
 export interface HistoryEntry {
   view: LibraryView
   playlist?: Playlist
   album?: Album
   artist?: Artist
-  track?: Track
   query?: string
 }
 
 const MAX_HISTORY_ENTRIES = 50
 
 function entryKey(entry: HistoryEntry): string {
-  const target = entry.playlist ?? entry.album ?? entry.artist ?? entry.track
+  const target = entry.playlist ?? entry.album ?? entry.artist
   return `${entry.view}:${target?.uri ?? entry.query ?? ''}`
 }
 

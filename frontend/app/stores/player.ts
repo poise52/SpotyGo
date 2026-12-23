@@ -10,6 +10,8 @@ import { useRecentlyPlayed } from '~/composables/player/useRecentlyPlayed'
 import { useRightPanel } from '~/composables/player/useRightPanel'
 import { useVolume } from '~/composables/player/useVolume'
 
+const WAVE_URI = 'spotify:station:wave'
+
 export const usePlayerStore = defineStore('player', () => {
   const run = useCommand()
 
@@ -34,6 +36,7 @@ export const usePlayerStore = defineStore('player', () => {
   const isPlaying = computed(() => confirmed.value.status === PlaybackStatus.StatusPlaying)
   const isLoading = computed(() => confirmed.value.status === PlaybackStatus.StatusLoading)
   const isJam = computed(() => confirmed.value.isJam)
+  const isWave = computed(() => confirmed.value.contextUri === WAVE_URI)
   const currentTrack = computed<Track | null>(() => confirmed.value.track ?? null)
 
   const panel = useRightPanel()
@@ -67,6 +70,14 @@ export const usePlayerStore = defineStore('player', () => {
     await run(() => PlayerService.PlayTracks(tracks, startUri, sourceUri), 'toast.playFailed')
   }
 
+  async function playWave() {
+    if (await run(() => PlayerService.PlayWave(), 'toast.playFailed')) panel.openQueue()
+  }
+
+  async function playRadio(seed: Track) {
+    if (await run(() => PlayerService.PlayRadio(seed), 'toast.playFailed')) panel.openQueue()
+  }
+
   async function togglePlay() {
     await run(() => PlayerService.TogglePlay())
   }
@@ -88,6 +99,7 @@ export const usePlayerStore = defineStore('player', () => {
     isPlaying,
     isLoading,
     isJam,
+    isWave,
     currentTrack,
     ...panel,
     ...queue,
@@ -106,6 +118,8 @@ export const usePlayerStore = defineStore('player', () => {
     playTrack,
     playContext,
     playTracks,
+    playWave,
+    playRadio,
     togglePlay,
     next,
     prev,

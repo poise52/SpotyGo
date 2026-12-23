@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Disc3, Heart, Music2, Pause, Play, UserRound } from '@lucide/vue'
+import { AudioLines, Disc3, Heart, Music2, Pause, Play, UserRound } from '@lucide/vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Playlist, Track } from '~/bindings/spotygo/internal/domain/models'
@@ -77,6 +77,14 @@ function playTile(tile: QuickTile) {
   }
 }
 
+function playWave() {
+  if (playerStore.isWave) {
+    void playerStore.togglePlay()
+    return
+  }
+  void playerStore.playWave()
+}
+
 function playRecent(track: Track) {
   if (playerStore.isCurrentTrack(track.uri)) {
     void playerStore.togglePlay()
@@ -98,6 +106,24 @@ function isLiked(uri: string): boolean {
           <h1 class="font-heading text-3xl font-extrabold tracking-tight text-foreground">
             {{ greeting }}
           </h1>
+
+          <button
+            type="button"
+            class="group w-full rounded-lg bg-primary/12 hover:bg-primary/18 px-5 py-4 flex items-center gap-4 text-left transition-colors cursor-pointer"
+            @click="playWave"
+          >
+            <AudioLines class="size-7 text-primary shrink-0" />
+            <span class="min-w-0 flex-1">
+              <span class="block font-heading text-lg font-bold text-foreground truncate">{{ t('home.wave') }}</span>
+              <span class="block text-sm text-muted-foreground truncate">
+                {{ playerStore.isWave ? t('home.wavePlaying') : t('home.waveHint') }}
+              </span>
+            </span>
+            <span class="size-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 group-hover:scale-[1.04] group-active:scale-95 transition-transform duration-150">
+              <Pause v-if="playerStore.isWave && playerStore.isPlaying" class="size-5 fill-current" />
+              <Play v-else class="size-5 fill-current ml-0.5" />
+            </span>
+          </button>
 
           <div
             v-if="libraryStore.loadingLibrary && libraryStore.playlists.length === 0 && libraryStore.albums.length === 0"

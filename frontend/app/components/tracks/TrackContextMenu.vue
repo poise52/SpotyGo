@@ -139,10 +139,10 @@ function openSingleArtist() {
 
         <ContextMenuItem
           class="flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent"
-          @select="libraryStore.openTrackRadio(track)"
+          @select="playerStore.playRadio(track)"
         >
           <Radio class="size-4 text-muted-foreground shrink-0" />
-          <span>{{ t('menu.goToTrackRadio') }}</span>
+          <span>{{ t('menu.startRadio') }}</span>
         </ContextMenuItem>
 
         <ContextMenuItem

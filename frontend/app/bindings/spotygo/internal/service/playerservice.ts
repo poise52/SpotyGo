@@ -51,12 +51,20 @@ export function PlayQueued(track: domain$0.Track): $CancellablePromise<void> {
     return $Call.ByID(200889009, track);
 }
 
+export function PlayRadio(seed: domain$0.Track): $CancellablePromise<void> {
+    return $Call.ByID(3345548611, seed);
+}
+
 export function PlayTrack(trackURI: string): $CancellablePromise<void> {
     return $Call.ByID(3246657095, trackURI);
 }
 
 export function PlayTracks(tracks: domain$0.Track[], startURI: string, sourceURI: string): $CancellablePromise<void> {
     return $Call.ByID(3605158876, tracks, startURI, sourceURI);
+}
+
+export function PlayWave(): $CancellablePromise<void> {
+    return $Call.ByID(4246207681);
 }
 
 export function Prev(): $CancellablePromise<void> {

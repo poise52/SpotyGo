@@ -18,6 +18,11 @@ const (
 )
 
 const (
+	WaveURI            = "spotify:station:wave"
+	TrackStationPrefix = "spotify:station:track:"
+)
+
+const (
 	RepeatOff     RepeatMode = "off"
 	RepeatContext RepeatMode = "context"
 	RepeatTrack   RepeatMode = "track"

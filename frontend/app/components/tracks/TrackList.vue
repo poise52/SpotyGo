@@ -7,7 +7,6 @@ import {
   Music2,
   Pause,
   Play,
-  Radio,
   Shuffle,
   UserRound,
   Volume2,
@@ -29,7 +28,6 @@ const scrollParentRef = ref<HTMLElement | null>(null)
 const isLikedView = computed(() => libraryStore.activeView === 'liked')
 const isAlbumView = computed(() => libraryStore.activeView === 'album')
 const isArtistView = computed(() => libraryStore.activeView === 'artist')
-const isRadioView = computed(() => libraryStore.activeView === 'radio')
 
 const activePlaylistUri = computed(() =>
   libraryStore.activeView === 'playlist' ? libraryStore.activePlaylist?.uri : undefined,
@@ -42,7 +40,6 @@ const headerTitle = computed(() => {
   if (isLikedView.value) return t('common.likedTracks')
   if (isAlbumView.value) return libraryStore.activeAlbum?.name || t('common.album')
   if (isArtistView.value) return libraryStore.activeArtist?.name || t('common.artist')
-  if (isRadioView.value) return libraryStore.radioSeedTrack?.name || t('common.radio')
   return libraryStore.activePlaylist?.name || t('common.playlist')
 })
 
@@ -50,7 +47,6 @@ const headerLabel = computed(() => {
   if (isLikedView.value) return t('common.collection')
   if (isAlbumView.value) return t('common.album')
   if (isArtistView.value) return t('common.artist')
-  if (isRadioView.value) return t('common.trackRadio')
   return t('common.playlist')
 })
 
@@ -71,14 +67,9 @@ const headerOwner = computed(() => {
 const headerCover = computed(() => {
   if (isAlbumView.value) return libraryStore.activeAlbum?.imageUrl || ''
   if (isArtistView.value) return libraryStore.activeArtist?.imageUrl || ''
-  if (isRadioView.value) return libraryStore.radioSeedTrack?.album?.imageUrl || ''
   if (libraryStore.activeView === 'playlist') return libraryStore.activePlaylist?.imageUrl || ''
   return ''
 })
-
-const radioSeedArtists = computed(() =>
-  isRadioView.value ? (libraryStore.radioSeedTrack?.artists ?? []) : [],
-)
 
 const albumYear = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.year || 0) : 0))
 const albumArtists = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.artists ?? []) : []))
@@ -182,7 +173,6 @@ function isLiked(uri: string): boolean {
             decoding="async"
           >
           <UserRound v-else-if="isArtistView" class="size-16" />
-          <Radio v-else-if="isRadioView" class="size-16" />
           <Disc3 v-else-if="isAlbumView" class="size-16" />
           <Music2 v-else class="size-16" />
         </div>
@@ -213,21 +203,6 @@ function isLiked(uri: string): boolean {
                 </button>
                 <span v-else class="text-foreground font-medium">{{ artist.name }}</span>
                 <span v-if="idx < albumArtists.length - 1">,</span>
-              </template>
-              <span> · </span>
-            </template>
-            <template v-if="isRadioView && radioSeedArtists.length > 0">
-              <template v-for="(artist, idx) in radioSeedArtists" :key="artist.uri || idx">
-                <button
-                  v-if="artist.uri"
-                  type="button"
-                  class="text-foreground font-medium hover:underline cursor-pointer"
-                  @click="libraryStore.openArtist(artist)"
-                >
-                  {{ artist.name }}
-                </button>
-                <span v-else class="text-foreground font-medium">{{ artist.name }}</span>
-                <span v-if="idx < radioSeedArtists.length - 1">,</span>
               </template>
               <span> · </span>
             </template>

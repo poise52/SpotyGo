@@ -79,12 +79,6 @@ export function GetRecentlyPlayed(limit: number): $CancellablePromise<domain$0.T
     });
 }
 
-export function GetTrackRadio(trackURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
-    return $Call.ByID(3260651286, trackURI, offset, limit).then(($result: any) => {
-        return $$createType0($result);
-    });
-}
-
 export function RemoveTrackFromPlaylist(playlistURI: string, trackURI: string): $CancellablePromise<void> {
     return $Call.ByID(1884055893, playlistURI, trackURI);
 }

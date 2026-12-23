@@ -54,10 +54,6 @@ func (s *LibraryService) GetRecentlyPlayed(ctx context.Context, limit int) ([]do
 	return s.provider.GetRecentlyPlayed(ctx, limit)
 }
 
-func (s *LibraryService) GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (domain.TrackPage, error) {
-	return s.provider.GetTrackRadio(ctx, trackURI, offset, limit)
-}
-
 func (s *LibraryService) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
 	return s.provider.GetLikedStates(ctx, uris)
 }

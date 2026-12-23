@@ -30,6 +30,9 @@ const (
 type Catalog interface {
 	GetTracks(ctx context.Context, trackIDs []string) ([]domain.Track, error)
 	GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error)
+	GetTopTracks(ctx context.Context, limit int) ([]domain.Track, error)
+	GetRecentlyPlayed(ctx context.Context, limit int) ([]domain.Track, error)
+	GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (domain.TrackPage, error)
 	GetConnectDevices(ctx context.Context) ([]domain.ConnectDevice, error)
 	TransferPlayback(ctx context.Context, deviceID string) error
 	StartPlayback(ctx context.Context, request domain.PlaybackRequest) error
@@ -56,24 +59,25 @@ type Player struct {
 
 	operations sync.Mutex
 
-	mu           sync.Mutex
-	raw          domain.PlayerState
-	view         domain.PlayerState
-	active       bool
-	queue        []domain.Track
-	history      []domain.Track
-	list         *trackList
-	listStarted  time.Time
-	stopExtend   context.CancelFunc
-	outsideList  bool
-	handoff      *handoff
-	handoffTimer *time.Timer
-	deviceID     string
-	remoteID     string
-	metadata     map[string]domain.Track
-	entrySeq     uint64
-	revision     uint64
-	changed      chan struct{}
+	mu            sync.Mutex
+	raw           domain.PlayerState
+	view          domain.PlayerState
+	active        bool
+	queue         []domain.Track
+	history       []domain.Track
+	list          *trackList
+	station       *station
+	sourceStarted time.Time
+	stopExtend    context.CancelFunc
+	outsideList   bool
+	handoff       *handoff
+	handoffTimer  *time.Timer
+	deviceID      string
+	remoteID      string
+	metadata      map[string]domain.Track
+	entrySeq      uint64
+	revision      uint64
+	changed       chan struct{}
 }
 
 func NewPlayer(log *slog.Logger, engine domain.PlayerEngine, catalog Catalog, bus domain.EventBus) *Player {
@@ -98,7 +102,7 @@ func (p *Player) Close() {
 	p.cancel()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.dropListLocked()
+	p.dropSourceLocked()
 	if p.handoffTimer != nil {
 		p.handoffTimer.Stop()
 	}
@@ -118,7 +122,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 		p.remoteID = ""
 	}
 	if p.active && !update.Active && p.raw.Track != nil {
-		p.dropListLocked()
+		p.dropSourceLocked()
 	}
 	p.active = update.Active
 	if p.raw.Track == nil {
@@ -127,9 +131,9 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	if update.TrackStarted {
 		p.trackStartedLocked(previous.Track)
 	}
-	if p.list != nil && previous.ContextURI != p.raw.ContextURI &&
-		isPlayableContext(p.raw.ContextURI) && time.Since(p.listStarted) > contextGrace {
-		p.dropListLocked()
+	if (p.list != nil || p.station != nil) && previous.ContextURI != p.raw.ContextURI &&
+		isPlayableContext(p.raw.ContextURI) && time.Since(p.sourceStarted) > contextGrace {
+		p.dropSourceLocked()
 	}
 	p.publishLocked()
 	p.armHandoffLocked()
@@ -201,6 +205,9 @@ func (p *Player) composeLocked() domain.PlayerState {
 	}
 	upcoming = append(upcoming, p.queue...)
 
+	if p.station != nil {
+		view.ContextURI = p.station.uri
+	}
 	if p.list != nil {
 		view.ContextURI = p.list.source
 		view.Shuffle = p.list.shuffled
@@ -302,12 +309,13 @@ func (p *Player) nextID() string {
 	return strconv.FormatUint(p.entrySeq, 10)
 }
 
-func (p *Player) dropListLocked() {
+func (p *Player) dropSourceLocked() {
 	if p.stopExtend != nil {
 		p.stopExtend()
 		p.stopExtend = nil
 	}
 	p.list = nil
+	p.station = nil
 	p.outsideList = false
 }
 

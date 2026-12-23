@@ -71,6 +71,10 @@ type recentlyPlayedResp struct {
 	} `json:"items"`
 }
 
+type topTracksResp struct {
+	Items []spTrack `json:"items"`
+}
+
 type severalTracksResp struct {
 	Tracks []*spTrack `json:"tracks"`
 }
@@ -549,78 +553,25 @@ func (c *Client) GetContextTracks(ctx context.Context, contextURI string, offset
 	}
 }
 
-func (c *Client) GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (domain.TrackPage, error) {
-	id := extractID(trackURI)
-	if id == "" {
-		return domain.TrackPage{}, domain.ErrInvalidURI
-	}
+func (c *Client) GetTopTracks(ctx context.Context, limit int) ([]domain.Track, error) {
 	if limit <= 0 || limit > 50 {
-		limit = 30
-	}
-	if offset < 0 {
-		offset = 0
+		limit = 50
 	}
 
-	var seed spTrack
-	if err := c.doJSON(ctx, http.MethodGet, "/tracks/"+url.PathEscape(id), nil, &seed); err != nil {
-		return domain.TrackPage{}, err
+	var resp topTracksResp
+	endpoint := fmt.Sprintf("/me/top/tracks?time_range=short_term&limit=%d", limit)
+	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+		return nil, err
 	}
 
 	imgSize := c.currentImageSize()
-	seen := map[string]struct{}{seed.URI: {}}
-	combined := make([]domain.Track, 0, 30)
-
-	appendUnique := func(tracks []domain.Track) {
-		for _, t := range tracks {
-			if t.URI == "" {
-				continue
-			}
-			if _, exists := seen[t.URI]; exists {
-				continue
-			}
-			seen[t.URI] = struct{}{}
-			combined = append(combined, t)
+	out := make([]domain.Track, 0, len(resp.Items))
+	for _, raw := range resp.Items {
+		if !raw.IsLocal && strings.HasPrefix(raw.URI, "spotify:track:") {
+			out = append(out, mapWebTrack(raw, nil, imgSize))
 		}
 	}
-
-	if len(seed.Artists) > 0 && seed.Artists[0].ID != "" {
-		if top, err := c.GetArtistTracks(ctx, seed.Artists[0].ID, 0, 20); err == nil {
-			appendUnique(top.Items)
-		}
-	}
-
-	queryParts := make([]string, 0, 2)
-	if len(seed.Artists) > 0 && strings.TrimSpace(seed.Artists[0].Name) != "" {
-		queryParts = append(queryParts, seed.Artists[0].Name)
-	} else if strings.TrimSpace(seed.Name) != "" {
-		queryParts = append(queryParts, seed.Name)
-	}
-
-	if len(queryParts) > 0 {
-		var searchResp searchAPIResp
-		endpoint := "/search?q=" + url.QueryEscape(strings.Join(queryParts, " ")) + "&type=track&limit=10"
-		if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &searchResp); err == nil {
-			searched := make([]domain.Track, 0, len(searchResp.Tracks.Items))
-			for _, t := range searchResp.Tracks.Items {
-				if !t.IsLocal && strings.HasPrefix(t.URI, "spotify:track:") {
-					searched = append(searched, mapWebTrack(t, nil, imgSize))
-				}
-			}
-			appendUnique(searched)
-		}
-	}
-
-	total := len(combined)
-	if offset >= total {
-		return domain.TrackPage{Items: []domain.Track{}, Total: total, Offset: offset, Limit: limit}, nil
-	}
-	end := min(offset+limit, total)
-	return domain.TrackPage{
-		Items:  combined[offset:end],
-		Total:  total,
-		Offset: offset,
-		Limit:  limit,
-	}, nil
+	return out, nil
 }
 
 func (c *Client) warmLikedCache(ctx context.Context) {
