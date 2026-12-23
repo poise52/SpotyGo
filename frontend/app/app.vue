@@ -16,6 +16,8 @@ import TrackList from '~/components/tracks/TrackList.vue'
 import type { AuthStatus, PlayerState } from '~/bindings/spotygo/internal/domain/models'
 import type { AppErrorPayload } from '~/types/events'
 
+const TOAST_OFFSET = { bottom: '100px', right: '16px' }
+
 const authStore = useAuthStore()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
@@ -136,6 +138,6 @@ onUnmounted(() => {
       <SettingsDialog v-model:open="settingsOpen" />
     </div>
 
-    <Toaster position="bottom-right" theme="dark" />
+    <Toaster position="bottom-right" theme="dark" :offset="TOAST_OFFSET" :mobile-offset="TOAST_OFFSET" />
   </div>
 </template>
