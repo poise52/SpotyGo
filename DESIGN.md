@@ -51,13 +51,13 @@ Roughly 60% obsidian/panel neutrals, 30% elevated surfaces and off-white typogra
 - **Radii:** Two-step scale — `8px` (`rounded-lg`) for floating panels, `4px–6px` (`rounded`/`rounded-md`) for rows and cover art, full pill (`rounded-full`) strictly for circular Play FAB, artist avatars, filter pills, transport buttons, and search trigger pill.
 - **Elevation:** Lightness stepping only (`0.115` → `0.175` → `0.205` → `0.245`). No stacked border + diffuse drop shadow on cards.
 - **Shell structure:**
-  - `TopBar` (`48px`, draggable macOS inset header with `88px` traffic-light clearance, `<` `>` navigation history + Home/Liked shortcut, centered `⌘K` search pill reflecting active query, right concise user pill + Settings gear + logout).
+  - `TopBar` (`48px`, draggable macOS inset header with `88px` traffic-light clearance, `<` `>` navigation history + Home shortcut, centered `⌘K` search pill reflecting active query, right concise user pill + Settings gear + logout).
   - Middle split row:
     - `AppSidebar` (`264px`) with music-only filter pills (`Все`, `Плейлисты`, `Альбомы`, `Артисты`), pinned «Любимые треки», playlists, saved albums, and followed artists.
-    - Flexible main panel: `TrackList` (`'liked' | 'playlist' | 'album' | 'artist'`, virtualized rows, clickable artist/album navigation, inline Heart like toggle) OR `SearchView` (tabbed full search with top result card, tracks, album grid, and circular artist cards).
-    - Collapsible `QueuePanel` (`280px`, toggled from PlayerBar or Jam strip) displaying «Сейчас играет» and clickable «Далее» upcoming tracks from Soloist `queue_changed`.
-  - Bottom fixed transport bar (`PlayerBar`, `84px` transport row with clickable track/artist links, inline Heart toggle, zero-polling `rAF` seek slider, Queue toggle, Connect Devices popover, mute/volume slider, plus slim `24px` green Jam banner when `isJam` is active).
-  - Overlays: `SearchCommand` (`⌘K` quick palette navigating to Artist/Album views and opening `SearchView` on Enter or footer action) and `SettingsDialog` (audio backend, CoreAudio output device, exclusive mode, volume normalization, initial volume, cover quality, Soloist path & expiry badge).
+    - Flexible main panel: `HomeView` (greeting, 2×4 quick-access grid, playlists/recent/albums/artists shelves), `TrackList` (`'liked' | 'playlist' | 'album' | 'artist' | 'radio'`, virtualized rows, clickable artist/album navigation, inline Heart like toggle), OR `SearchView` (tabbed full search with top result card, tracks, album grid, and circular artist cards).
+    - Collapsible `QueuePanel` (`296px`, toggled from PlayerBar or Jam strip) with `Очередь` / `Недавно прослушано` tabs, Jam header/members/invite QR (`uqr` pure SVG path)/control switch, «Сейчас играет», and clickable «Далее» upcoming tracks from Soloist `queue_changed` with context tracks fallback.
+  - Bottom fixed transport bar (`PlayerBar`, `84px` transport row with clickable track/artist links, right-click `TrackContextMenu`, inline Heart toggle, zero-polling `rAF` seek slider, Queue toggle, Connect Devices popover, mute/volume slider, plus slim `24px` green Jam banner when `isJam` is active).
+  - Overlays & Menus: `TrackContextMenu` (right-click menu on tracks across `TrackList`, `SearchView`, `QueuePanel`, `HomeView`, and `PlayerBar` for playlist add/remove, like, queue, track radio, artist/album navigation, and share link/URI), `SearchCommand` (`⌘K` quick palette navigating to Artist/Album views and opening `SearchView` on Enter or footer action), and `SettingsDialog` (audio backend, CoreAudio output device, exclusive mode, volume normalization, initial volume, cover quality, Soloist path & expiry badge).
 
 ## Performance & Memory Optimizations
 
@@ -85,3 +85,4 @@ Roughly 60% obsidian/panel neutrals, 30% elevated surfaces and off-white typogra
 
 - `2026-12-23`: Initial `DESIGN.md` created alongside Step 4.2B SpotyGo macOS UI implementation.
 - `2026-12-23`: SpotyGo v2 upgrade — added traffic-light-safe `TopBar` history navigation + Settings trigger, music-only `AppSidebar` filter pills (playlists/albums/artists), virtualized `TrackList` with artist/album views + clickable navigation + inline likes, full `SearchView`, collapsible `QueuePanel` + active Jam banner, Connect Devices popover, `SettingsDialog`, and documented Go/SPA/DOM RAM optimizations.
+- `2026-12-23`: SpotyGo v2.1 upgrade — added Spotify-style `HomeView` (greeting, 2×4 quick-access grid, music-only shelves), tabbed `QueuePanel` (`Очередь` / `Недавно прослушано`) with Jam participant avatars, pure-SVG QR invite card (`uqr`), control switch, and context tracks fallback, right-click `TrackContextMenu` across all track surfaces, and `'radio'` view support in `TrackList`.

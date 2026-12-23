@@ -50,14 +50,14 @@ const searchPillText = computed(() => {
 
       <button
         type="button"
-        aria-label="Любимые треки"
+        aria-label="Главная"
         :class="[
           'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ml-1',
-          libraryStore.activeView === 'liked'
+          libraryStore.activeView === 'home'
             ? 'bg-secondary text-foreground'
             : 'bg-card text-muted-foreground hover:text-foreground hover:bg-secondary',
         ]"
-        @click="libraryStore.openLiked()"
+        @click="libraryStore.openHome()"
       >
         <Home class="size-4" />
       </button>

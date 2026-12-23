@@ -9,6 +9,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as domain$0 from "../domain/models.js";
 
+export function AddTrackToPlaylist(playlistURI: string, trackURI: string): $CancellablePromise<void> {
+    return $Call.ByID(3872106769, playlistURI, trackURI);
+}
+
 export function GetAlbumTracks(albumURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
     return $Call.ByID(4284019227, albumURI, offset, limit).then(($result: any) => {
         return $$createType0($result);
@@ -17,6 +21,12 @@ export function GetAlbumTracks(albumURI: string, offset: number, limit: number):
 
 export function GetArtistTracks(artistURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
     return $Call.ByID(3260732439, artistURI, offset, limit).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function GetContextTracks(contextURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
+    return $Call.ByID(1963418711, contextURI, offset, limit).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -55,6 +65,16 @@ export function GetPlaylists(offset: number, limit: number): $CancellablePromise
     return $Call.ByID(1817172099, offset, limit).then(($result: any) => {
         return $$createType7($result);
     });
+}
+
+export function GetTrackRadio(trackURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
+    return $Call.ByID(3260651286, trackURI, offset, limit).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function RemoveTrackFromPlaylist(playlistURI: string, trackURI: string): $CancellablePromise<void> {
+    return $Call.ByID(1884055893, playlistURI, trackURI);
 }
 
 export function Search(query: string, limit: number): $CancellablePromise<domain$0.SearchResult> {

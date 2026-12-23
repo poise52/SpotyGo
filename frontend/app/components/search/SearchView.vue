@@ -10,6 +10,7 @@ import {
   UserRound,
   X,
 } from '@lucide/vue'
+import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -315,12 +316,15 @@ const displayedArtists = computed(() => {
             </h2>
 
             <div class="flex flex-col gap-0.5">
-              <div
+              <TrackContextMenu
                 v-for="track in displayedTracks"
                 :key="track.uri"
-                class="flex items-center gap-3 px-2.5 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-                @dblclick="playTrack(track)"
+                :track="track"
               >
+                <div
+                  class="flex items-center gap-3 px-2.5 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+                  @dblclick="playTrack(track)"
+                >
                 <button
                   type="button"
                   aria-label="Воспроизвести трек"
@@ -398,7 +402,8 @@ const displayedArtists = computed(() => {
                 <span class="text-xs text-muted-foreground tabular-nums w-10 text-right shrink-0">
                   {{ formatDuration(track.durationMs) }}
                 </span>
-              </div>
+                </div>
+              </TrackContextMenu>
             </div>
           </div>
         </div>
@@ -408,12 +413,15 @@ const displayedArtists = computed(() => {
             Треки не найдены
           </p>
           <div v-else class="flex flex-col gap-0.5">
-            <div
+            <TrackContextMenu
               v-for="track in displayedTracks"
               :key="track.uri"
-              class="grid grid-cols-[1fr_minmax(120px,0.5fr)_124px] gap-3 items-center px-3 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-              @dblclick="playTrack(track)"
+              :track="track"
             >
+              <div
+                class="grid grid-cols-[1fr_minmax(120px,0.5fr)_124px] gap-3 items-center px-3 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+                @dblclick="playTrack(track)"
+              >
               <div class="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -507,7 +515,8 @@ const displayedArtists = computed(() => {
                   {{ formatDuration(track.durationMs) }}
                 </span>
               </div>
-            </div>
+              </div>
+            </TrackContextMenu>
           </div>
         </div>
 

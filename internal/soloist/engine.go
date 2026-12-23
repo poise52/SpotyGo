@@ -135,9 +135,17 @@ func (e *Engine) Start(ctx context.Context) error {
 	e.mu.Unlock()
 
 	go e.readLoop(runCtx, conn, done)
+	go e.requestSnapshot(runCtx)
 
 	e.log.Info("soloist audio engine started", "ws", wsAddr, "bin", binPath)
 	return nil
+}
+
+func (e *Engine) requestSnapshot(ctx context.Context) {
+	reqCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_ = e.sendCommand(reqCtx, map[string]any{"command": "get_state"})
+	_ = e.sendCommand(reqCtx, map[string]any{"command": "get_queue"})
 }
 
 func (e *Engine) Info() domain.SoloistInfo {
@@ -185,11 +193,11 @@ func (e *Engine) readLoop(ctx context.Context, conn *websocket.Conn, done chan s
 			}
 			return
 		}
-		e.handleMessage(data)
+		e.handleMessage(ctx, data)
 	}
 }
 
-func (e *Engine) handleMessage(raw []byte) {
+func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 	var env wsEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return
@@ -204,12 +212,16 @@ func (e *Engine) handleMessage(raw []byte) {
 			return
 		}
 		e.mu.Lock()
+		wasAuth := e.auth.Authenticated
 		e.auth.Authenticated = msg.LoggedIn
 		e.auth.IsPremium = msg.LoggedIn
 		if msg.DeviceName != "" {
 			e.state.DeviceName = msg.DeviceName
 		}
 		e.mu.Unlock()
+		if msg.LoggedIn && !wasAuth {
+			go e.requestSnapshot(ctx)
+		}
 
 	case "playback_state":
 		var msg wsPlaybackState
@@ -276,14 +288,40 @@ func (e *Engine) handleMessage(raw []byte) {
 		e.mu.Unlock()
 		e.emitState(snap)
 
+	case "context_changed":
+		var msg wsContextChanged
+		if json.Unmarshal(raw, &msg) != nil {
+			return
+		}
+		e.mu.Lock()
+		e.state.ContextURI = msg.Context.URI
+		e.state.IsJam = strings.HasPrefix(e.state.ContextURI, jamContextPrefix)
+		snap := e.state
+		e.mu.Unlock()
+		e.emitState(snap)
+
 	case "queue_changed":
 		var msg wsQueueChanged
 		if json.Unmarshal(raw, &msg) != nil {
 			return
 		}
-		queue := mapQueueItems(msg.Upcoming)
 		e.mu.Lock()
-		e.state.Queue = queue
+		known := make(map[string]domain.Track, len(e.state.Queue)+len(e.state.Previous)+1)
+		if e.state.Track != nil && e.state.Track.Name != "" {
+			known[e.state.Track.URI] = *e.state.Track
+		}
+		for _, t := range e.state.Previous {
+			if t.Name != "" {
+				known[t.URI] = t
+			}
+		}
+		for _, t := range e.state.Queue {
+			if t.Name != "" {
+				known[t.URI] = t
+			}
+		}
+		e.state.Queue = mapQueueEntries(msg.Upcoming, known)
+		e.state.Previous = mapQueueEntries(msg.Previous, known)
 		e.state.IsJam = strings.HasPrefix(e.state.ContextURI, jamContextPrefix)
 		snap := e.state
 		e.mu.Unlock()

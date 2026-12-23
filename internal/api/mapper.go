@@ -18,6 +18,7 @@ func mapPlaylists(items []daemon.ApiLibraryPlaylist) []domain.Playlist {
 			ImageURL:    derefString(p.ImageUrl),
 			Owner:       p.OwnerUsername,
 			TrackCount:  int(p.Length),
+			CanEdit:     p.CanEdit,
 		})
 	}
 	return out

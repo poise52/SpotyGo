@@ -123,6 +123,69 @@ func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, 
 	return c.loadContextTracks(ctx, uri, offset, limit)
 }
 
+func (c *Client) GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error) {
+	uri := strings.TrimSpace(contextURI)
+	if uri == "" {
+		return domain.TrackPage{}, domain.ErrInvalidURI
+	}
+	return c.loadContextTracks(ctx, uri, offset, limit)
+}
+
+func (c *Client) GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (domain.TrackPage, error) {
+	trimmed := strings.TrimSpace(trackURI)
+	id := extractID(trimmed)
+	if id == "" {
+		return domain.TrackPage{}, domain.ErrInvalidURI
+	}
+	return c.loadContextTracks(ctx, "spotify:station:track:"+id, offset, limit)
+}
+
+func (c *Client) AddTrackToPlaylist(ctx context.Context, playlistURI, trackURI string) error {
+	plURI := strings.TrimSpace(playlistURI)
+	if plURI == "" {
+		return domain.ErrInvalidURI
+	}
+	if !strings.HasPrefix(plURI, "spotify:") {
+		plURI = "spotify:playlist:" + plURI
+	}
+	tURI := strings.TrimSpace(trackURI)
+	if !strings.HasPrefix(tURI, "spotify:track:") {
+		return domain.ErrInvalidURI
+	}
+
+	_, err := c.req.Request(ctx, daemon.ApiRequestTypePlaylistAddTracks, daemon.ApiPlaylistAddTracks{
+		PlaylistUri: plURI,
+		Uris:        []string{tURI},
+	})
+	if err != nil {
+		return fmt.Errorf("add track to playlist: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) RemoveTrackFromPlaylist(ctx context.Context, playlistURI, trackURI string) error {
+	plURI := strings.TrimSpace(playlistURI)
+	if plURI == "" {
+		return domain.ErrInvalidURI
+	}
+	if !strings.HasPrefix(plURI, "spotify:") {
+		plURI = "spotify:playlist:" + plURI
+	}
+	tURI := strings.TrimSpace(trackURI)
+	if !strings.HasPrefix(tURI, "spotify:track:") {
+		return domain.ErrInvalidURI
+	}
+
+	_, err := c.req.Request(ctx, daemon.ApiRequestTypePlaylistRemoveTrack, daemon.ApiPlaylistRemoveTrack{
+		PlaylistUri: plURI,
+		Uri:         tURI,
+	})
+	if err != nil {
+		return fmt.Errorf("remove track from playlist: %w", err)
+	}
+	return nil
+}
+
 func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
 	result := make(map[string]bool, len(uris))
 	unique := make([]string, 0, len(uris))

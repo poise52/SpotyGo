@@ -52,8 +52,19 @@ type wsTrackChanged struct {
 	Item wsItem `json:"item"`
 }
 
+type wsQueueEntry struct {
+	UID    string `json:"uid"`
+	Source string `json:"source"`
+	Item   wsItem `json:"item"`
+}
+
 type wsQueueChanged struct {
-	Upcoming []wsItem `json:"upcoming"`
+	Previous []wsQueueEntry `json:"previous"`
+	Upcoming []wsQueueEntry `json:"upcoming"`
+}
+
+type wsContextChanged struct {
+	Context wsContext `json:"context"`
 }
 
 type wsPlaybackState struct {
@@ -108,7 +119,8 @@ type wsEntityRef struct {
 }
 
 type wsPlaybackMeta struct {
-	DurationMs int64 `json:"duration_ms"`
+	DurationMs     int64    `json:"duration_ms"`
+	ContentRatings []string `json:"content_ratings"`
 }
 
 func mapStatus(raw string) domain.PlaybackStatus {
@@ -146,8 +158,15 @@ func mapItemToTrack(item wsItem) *domain.Track {
 	}
 
 	var durationMs int64
+	var explicit bool
 	if item.Decorations.Playback != nil {
 		durationMs = item.Decorations.Playback.DurationMs
+		for _, rating := range item.Decorations.Playback.ContentRatings {
+			if rating == "explicit" {
+				explicit = true
+				break
+			}
+		}
 	}
 
 	artists := make([]domain.Artist, 0, len(item.Decorations.Creators))
@@ -181,15 +200,23 @@ func mapItemToTrack(item wsItem) *domain.Track {
 		Artists:    artists,
 		Album:      album,
 		DurationMs: durationMs,
+		Explicit:   explicit,
 	}
 }
 
-func mapQueueItems(items []wsItem) []domain.Track {
-	out := make([]domain.Track, 0, len(items))
-	for _, item := range items {
-		if track := mapItemToTrack(item); track != nil {
-			out = append(out, *track)
+func mapQueueEntries(entries []wsQueueEntry, fallback map[string]domain.Track) []domain.Track {
+	out := make([]domain.Track, 0, len(entries))
+	for _, entry := range entries {
+		track := mapItemToTrack(entry.Item)
+		if track == nil {
+			continue
 		}
+		if track.Name == "" {
+			if prev, ok := fallback[track.URI]; ok && prev.Name != "" {
+				track = &prev
+			}
+		}
+		out = append(out, *track)
 	}
 	return out
 }

@@ -42,12 +42,28 @@ func (s *LibraryService) GetArtistTracks(ctx context.Context, artistURI string, 
 	return s.provider.GetArtistTracks(ctx, artistURI, offset, limit)
 }
 
+func (s *LibraryService) GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error) {
+	return s.provider.GetContextTracks(ctx, contextURI, offset, limit)
+}
+
+func (s *LibraryService) GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (domain.TrackPage, error) {
+	return s.provider.GetTrackRadio(ctx, trackURI, offset, limit)
+}
+
 func (s *LibraryService) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
 	return s.provider.GetLikedStates(ctx, uris)
 }
 
 func (s *LibraryService) SetLiked(ctx context.Context, uri string, liked bool) error {
 	return s.provider.SetLiked(ctx, uri, liked)
+}
+
+func (s *LibraryService) AddTrackToPlaylist(ctx context.Context, playlistURI, trackURI string) error {
+	return s.provider.AddTrackToPlaylist(ctx, playlistURI, trackURI)
+}
+
+func (s *LibraryService) RemoveTrackFromPlaylist(ctx context.Context, playlistURI, trackURI string) error {
+	return s.provider.RemoveTrackFromPlaylist(ctx, playlistURI, trackURI)
 }
 
 func (s *LibraryService) Search(ctx context.Context, query string, limit int) (domain.SearchResult, error) {

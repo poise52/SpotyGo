@@ -7,6 +7,8 @@ export {
     Artist,
     AuthStatus,
     ConnectDevice,
+    JamInfo,
+    JamMember,
     PlaybackStatus,
     PlayerState,
     Playlist,

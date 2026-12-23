@@ -88,3 +88,22 @@ func (s *PlayerService) GetConnectDevices(ctx context.Context) ([]domain.Connect
 func (s *PlayerService) TransferPlayback(ctx context.Context, deviceID string) error {
 	return s.library.TransferPlayback(ctx, deviceID)
 }
+
+func (s *PlayerService) GetJamInfo(ctx context.Context) (domain.JamInfo, error) {
+	info, err := s.library.GetJamInfo(ctx)
+	if info.Members == nil {
+		info.Members = []domain.JamMember{}
+	}
+	if s.currentEngine().State().IsJam && !info.Active {
+		info.Active = true
+	}
+	return info, err
+}
+
+func (s *PlayerService) SetJamControl(ctx context.Context, allow bool) error {
+	return s.library.SetJamControl(ctx, allow)
+}
+
+func (s *PlayerService) EndOrLeaveJam(ctx context.Context) error {
+	return s.library.EndOrLeaveJam(ctx)
+}

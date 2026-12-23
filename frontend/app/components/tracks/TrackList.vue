@@ -7,11 +7,13 @@ import {
   Music2,
   Pause,
   Play,
+  Radio,
   Shuffle,
   UserRound,
   Volume2,
 } from '@lucide/vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
+import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -24,11 +26,20 @@ const scrollParentRef = ref<HTMLElement | null>(null)
 const isLikedView = computed(() => libraryStore.activeView === 'liked')
 const isAlbumView = computed(() => libraryStore.activeView === 'album')
 const isArtistView = computed(() => libraryStore.activeView === 'artist')
+const isRadioView = computed(() => libraryStore.activeView === 'radio')
+
+const activePlaylistUri = computed(() =>
+  libraryStore.activeView === 'playlist' ? libraryStore.activePlaylist?.uri : undefined,
+)
+const canEditActivePlaylist = computed(
+  () => libraryStore.activeView === 'playlist' && Boolean(libraryStore.activePlaylist?.canEdit),
+)
 
 const headerTitle = computed(() => {
   if (isLikedView.value) return 'Любимые треки'
   if (isAlbumView.value) return libraryStore.activeAlbum?.name || 'Альбом'
   if (isArtistView.value) return libraryStore.activeArtist?.name || 'Исполнитель'
+  if (isRadioView.value) return libraryStore.radioSeedTrack?.name || 'Радио'
   return libraryStore.activePlaylist?.name || 'Плейлист'
 })
 
@@ -36,6 +47,7 @@ const headerLabel = computed(() => {
   if (isLikedView.value) return 'Коллекция'
   if (isAlbumView.value) return 'Альбом'
   if (isArtistView.value) return 'Исполнитель'
+  if (isRadioView.value) return 'Радио по треку'
   return 'Плейлист'
 })
 
@@ -56,9 +68,14 @@ const headerOwner = computed(() => {
 const headerCover = computed(() => {
   if (isAlbumView.value) return libraryStore.activeAlbum?.imageUrl || ''
   if (isArtistView.value) return libraryStore.activeArtist?.imageUrl || ''
+  if (isRadioView.value) return libraryStore.radioSeedTrack?.album?.imageUrl || ''
   if (libraryStore.activeView === 'playlist') return libraryStore.activePlaylist?.imageUrl || ''
   return ''
 })
+
+const radioSeedArtists = computed(() =>
+  isRadioView.value ? (libraryStore.radioSeedTrack?.artists ?? []) : [],
+)
 
 const albumYear = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.year || 0) : 0))
 const albumArtists = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.artists ?? []) : []))
@@ -149,6 +166,7 @@ function isLiked(uri: string): boolean {
             decoding="async"
           >
           <UserRound v-else-if="isArtistView" class="size-16" />
+          <Radio v-else-if="isRadioView" class="size-16" />
           <Disc3 v-else-if="isAlbumView" class="size-16" />
           <Music2 v-else class="size-16" />
         </div>
@@ -179,6 +197,21 @@ function isLiked(uri: string): boolean {
                 </button>
                 <span v-else class="text-foreground font-medium">{{ artist.name }}</span>
                 <span v-if="idx < albumArtists.length - 1">,</span>
+              </template>
+              <span> · </span>
+            </template>
+            <template v-if="isRadioView && radioSeedArtists.length > 0">
+              <template v-for="(artist, idx) in radioSeedArtists" :key="artist.uri || idx">
+                <button
+                  v-if="artist.uri"
+                  type="button"
+                  class="text-foreground font-medium hover:underline cursor-pointer"
+                  @click="libraryStore.openArtist(artist)"
+                >
+                  {{ artist.name }}
+                </button>
+                <span v-else class="text-foreground font-medium">{{ artist.name }}</span>
+                <span v-if="idx < radioSeedArtists.length - 1">,</span>
               </template>
               <span> · </span>
             </template>
@@ -267,20 +300,25 @@ function isLiked(uri: string): boolean {
           class="mt-1 relative w-full"
           :style="{ height: `${rowVirtualizer.getTotalSize()}px` }"
         >
-          <div
+          <TrackContextMenu
             v-for="row in virtualRows"
             :key="row.key"
-            class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-            :style="{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100%',
-              height: `${row.size}px`,
-              transform: `translateY(${row.start}px)`,
-            }"
-            @dblclick="playRow(row.track)"
+            :track="row.track"
+            :playlist-uri="activePlaylistUri"
+            :can-remove-from-playlist="canEditActivePlaylist"
           >
+            <div
+              class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+              :style="{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: `${row.size}px`,
+                transform: `translateY(${row.start}px)`,
+              }"
+              @dblclick="playRow(row.track)"
+            >
             <div class="w-10 flex items-center justify-end">
               <div class="flex items-center justify-end group-hover:hidden group-focus-within:hidden">
                 <Volume2
@@ -399,7 +437,8 @@ function isLiked(uri: string): boolean {
                 {{ formatDuration(row.track.durationMs) }}
               </span>
             </div>
-          </div>
+            </div>
+          </TrackContextMenu>
         </div>
       </div>
     </div>

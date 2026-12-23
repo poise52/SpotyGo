@@ -180,6 +180,84 @@ export class ConnectDevice {
     }
 }
 
+export class JamInfo {
+    "active": boolean;
+    "supported": boolean;
+    "sessionId"?: string;
+    "joinUrl"?: string;
+    "hostName"?: string;
+    "members": JamMember[];
+    "isHost": boolean;
+    "allowControl": boolean;
+
+    /** Creates a new JamInfo instance. */
+    constructor($$source: Partial<JamInfo> = {}) {
+        if (!("active" in $$source)) {
+            this["active"] = false;
+        }
+        if (!("supported" in $$source)) {
+            this["supported"] = false;
+        }
+        if (!("members" in $$source)) {
+            this["members"] = [];
+        }
+        if (!("isHost" in $$source)) {
+            this["isHost"] = false;
+        }
+        if (!("allowControl" in $$source)) {
+            this["allowControl"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new JamInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): JamInfo {
+        const $$createField5_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("members" in $$parsedSource) {
+            $$parsedSource["members"] = $$createField5_0($$parsedSource["members"]);
+        }
+        return new JamInfo($$parsedSource as Partial<JamInfo>);
+    }
+}
+
+export class JamMember {
+    "id": string;
+    "username": string;
+    "displayName": string;
+    "imageUrl"?: string;
+    "isHost": boolean;
+
+    /** Creates a new JamMember instance. */
+    constructor($$source: Partial<JamMember> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("username" in $$source)) {
+            this["username"] = "";
+        }
+        if (!("displayName" in $$source)) {
+            this["displayName"] = "";
+        }
+        if (!("isHost" in $$source)) {
+            this["isHost"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new JamMember instance from a string or object.
+     */
+    static createFrom($$source: any = {}): JamMember {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new JamMember($$parsedSource as Partial<JamMember>);
+    }
+}
+
 export enum PlaybackStatus {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -196,6 +274,7 @@ export class PlayerState {
     "status": PlaybackStatus;
     "track"?: Track | null;
     "queue"?: Track[];
+    "previous"?: Track[];
     "contextUri"?: string;
     "isJam": boolean;
     "positionMs": number;
@@ -243,14 +322,18 @@ export class PlayerState {
      * Creates a new PlayerState instance from a string or object.
      */
     static createFrom($$source: any = {}): PlayerState {
-        const $$createField1_0 = $$createType3;
-        const $$createField2_0 = $$createType4;
+        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType6;
+        const $$createField3_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("track" in $$parsedSource) {
             $$parsedSource["track"] = $$createField1_0($$parsedSource["track"]);
         }
         if ("queue" in $$parsedSource) {
             $$parsedSource["queue"] = $$createField2_0($$parsedSource["queue"]);
+        }
+        if ("previous" in $$parsedSource) {
+            $$parsedSource["previous"] = $$createField3_0($$parsedSource["previous"]);
         }
         return new PlayerState($$parsedSource as Partial<PlayerState>);
     }
@@ -264,6 +347,7 @@ export class Playlist {
     "imageUrl"?: string;
     "owner"?: string;
     "trackCount": number;
+    "canEdit": boolean;
 
     /** Creates a new Playlist instance. */
     constructor($$source: Partial<Playlist> = {}) {
@@ -278,6 +362,9 @@ export class Playlist {
         }
         if (!("trackCount" in $$source)) {
             this["trackCount"] = 0;
+        }
+        if (!("canEdit" in $$source)) {
+            this["canEdit"] = false;
         }
 
         Object.assign(this, $$source);
@@ -327,8 +414,8 @@ export class SearchResult {
      * Creates a new SearchResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SearchResult {
-        const $$createField0_0 = $$createType4;
-        const $$createField1_0 = $$createType6;
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tracks" in $$parsedSource) {
@@ -376,7 +463,7 @@ export class SoloistInfo {
      * Creates a new SoloistInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SoloistInfo {
-        const $$createField4_0 = $$createType7;
+        const $$createField4_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("audioDevices" in $$parsedSource) {
             $$parsedSource["audioDevices"] = $$createField4_0($$parsedSource["audioDevices"]);
@@ -426,7 +513,7 @@ export class Track {
      */
     static createFrom($$source: any = {}): Track {
         const $$createField3_0 = $$createType1;
-        const $$createField4_0 = $$createType5;
+        const $$createField4_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("artists" in $$parsedSource) {
             $$parsedSource["artists"] = $$createField3_0($$parsedSource["artists"]);
@@ -466,7 +553,7 @@ export class TrackPage {
      * Creates a new TrackPage instance from a string or object.
      */
     static createFrom($$source: any = {}): TrackPage {
-        const $$createField0_0 = $$createType4;
+        const $$createField0_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -478,9 +565,11 @@ export class TrackPage {
 // Private type creation functions
 const $$createType0 = Artist.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = Track.createFrom;
-const $$createType3 = $Create.Nullable($$createType2);
-const $$createType4 = $Create.Array($$createType2);
-const $$createType5 = Album.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $Create.Array($Create.Any);
+const $$createType2 = JamMember.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = Track.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = $Create.Array($$createType4);
+const $$createType7 = Album.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $Create.Array($Create.Any);

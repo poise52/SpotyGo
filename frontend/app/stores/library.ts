@@ -3,7 +3,7 @@ import { toast } from 'vue-sonner'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import type { Album, Artist, Playlist, SearchResult, Track } from '~/bindings/spotygo/internal/domain/models'
 
-export type LibraryView = 'liked' | 'playlist' | 'album' | 'artist' | 'search'
+export type LibraryView = 'home' | 'liked' | 'playlist' | 'album' | 'artist' | 'search' | 'radio'
 export type SidebarFilter = 'all' | 'playlists' | 'albums' | 'artists'
 
 export interface HistoryEntry {
@@ -11,6 +11,7 @@ export interface HistoryEntry {
   playlist?: Playlist
   album?: Album
   artist?: Artist
+  track?: Track
   query?: string
 }
 
@@ -18,11 +19,17 @@ const MAX_HISTORY_ENTRIES = 50
 
 function isSameEntry(a: HistoryEntry, b: HistoryEntry): boolean {
   if (a.view !== b.view) return false
-  if (a.view === 'liked') return true
+  if (a.view === 'home' || a.view === 'liked') return true
   if (a.view === 'playlist') return a.playlist?.uri === b.playlist?.uri
   if (a.view === 'album') return a.album?.uri === b.album?.uri
   if (a.view === 'artist') return a.artist?.uri === b.artist?.uri
+  if (a.view === 'radio') return a.track?.uri === b.track?.uri
   return (a.query ?? '') === (b.query ?? '')
+}
+
+function trackRadioContextUri(track: Track): string {
+  const id = track.id || track.uri.split(':')[2] || ''
+  return id ? `spotify:station:track:${id}` : ''
 }
 
 export const useLibraryStore = defineStore('library', () => {
@@ -34,10 +41,11 @@ export const useLibraryStore = defineStore('library', () => {
   const history = ref<HistoryEntry[]>([])
   const historyIndex = ref(-1)
 
-  const activeView = ref<LibraryView>('liked')
+  const activeView = ref<LibraryView>('home')
   const activePlaylist = ref<Playlist | null>(null)
   const activeAlbum = ref<Album | null>(null)
   const activeArtist = ref<Artist | null>(null)
+  const radioSeedTrack = ref<Track | null>(null)
   const activeContextUri = ref('')
 
   const tracks = ref<Track[]>([])
@@ -60,6 +68,7 @@ export const useLibraryStore = defineStore('library', () => {
   const loadingLibrary = computed(
     () => loadingPlaylists.value || loadingAlbums.value || loadingArtists.value,
   )
+  const editablePlaylists = computed(() => playlists.value.filter((p) => p.canEdit))
   const canGoBack = computed(() => historyIndex.value > 0)
   const canGoForward = computed(
     () => historyIndex.value >= 0 && historyIndex.value < history.value.length - 1,
@@ -80,6 +89,10 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   function applyEntry(entry: HistoryEntry) {
+    if (entry.view === 'home') {
+      openHome(false)
+      return
+    }
     if (entry.view === 'liked') {
       void openLiked(false)
       return
@@ -94,6 +107,10 @@ export const useLibraryStore = defineStore('library', () => {
     }
     if (entry.view === 'artist' && entry.artist) {
       void openArtist(entry.artist, false)
+      return
+    }
+    if (entry.view === 'radio' && entry.track) {
+      void openTrackRadio(entry.track, false)
       return
     }
     if (entry.view === 'search') {
@@ -183,11 +200,59 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
+  function updatePlaylistTrackCount(playlistUri: string, delta: number) {
+    const idx = playlists.value.findIndex((p) => p.uri === playlistUri)
+    if (idx === -1) return
+    const target = playlists.value[idx]
+    if (!target) return
+    target.trackCount = Math.max(0, target.trackCount + delta)
+  }
+
+  async function addTrackToPlaylist(playlistUri: string, trackUri: string) {
+    if (!playlistUri || !trackUri) return
+    try {
+      await LibraryService.AddTrackToPlaylist(playlistUri, trackUri)
+      updatePlaylistTrackCount(playlistUri, 1)
+      toast.success('Трек добавлен в плейлист')
+    } catch (err) {
+      toast.error(`Не удалось добавить в плейлист: ${String(err)}`)
+    }
+  }
+
+  async function removeTrackFromPlaylist(playlistUri: string, trackUri: string) {
+    if (!playlistUri || !trackUri) return
+    try {
+      await LibraryService.RemoveTrackFromPlaylist(playlistUri, trackUri)
+      updatePlaylistTrackCount(playlistUri, -1)
+      if (activeView.value === 'playlist' && activePlaylist.value?.uri === playlistUri) {
+        const idx = tracks.value.findIndex((t) => t.uri === trackUri)
+        if (idx !== -1) {
+          tracks.value = tracks.value.filter((_, i) => i !== idx)
+          totalTracks.value = Math.max(0, totalTracks.value - 1)
+        }
+      }
+      toast.success('Трек удалён из плейлиста')
+    } catch (err) {
+      toast.error(`Не удалось удалить из плейлиста: ${String(err)}`)
+    }
+  }
+
   function clearActiveEntities() {
     activePlaylist.value = null
     activeAlbum.value = null
     activeArtist.value = null
+    radioSeedTrack.value = null
     activeContextUri.value = ''
+  }
+
+  function openHome(recordHistory = true) {
+    trackRequestSeq += 1
+    searchRequestSeq += 1
+    loadingTracks.value = false
+    searching.value = false
+    activeView.value = 'home'
+    clearActiveEntities()
+    if (recordHistory) pushHistory({ view: 'home' })
   }
 
   async function openLiked(recordHistory = true) {
@@ -300,6 +365,33 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
+  async function openTrackRadio(track: Track, recordHistory = true) {
+    const seq = ++trackRequestSeq
+    searchRequestSeq += 1
+    searching.value = false
+    activeView.value = 'radio'
+    clearActiveEntities()
+    radioSeedTrack.value = track
+    activeContextUri.value = trackRadioContextUri(track)
+    if (recordHistory) pushHistory({ view: 'radio', track })
+    loadingTracks.value = true
+    try {
+      const page = await LibraryService.GetTrackRadio(track.uri, 0, 50)
+      if (seq !== trackRequestSeq) return
+      tracks.value = page.items
+      totalTracks.value = page.total
+      void checkLiked(page.items.map((t) => t.uri))
+    } catch (err) {
+      if (seq === trackRequestSeq) {
+        toast.error(`Не удалось загрузить радио по треку: ${String(err)}`)
+      }
+    } finally {
+      if (seq === trackRequestSeq) {
+        loadingTracks.value = false
+      }
+    }
+  }
+
   async function openSearch(query: string, recordHistory = true) {
     const trimmed = query.trim()
     trackRequestSeq += 1
@@ -347,7 +439,7 @@ export const useLibraryStore = defineStore('library', () => {
     tracks.value = []
     totalTracks.value = 0
     clearActiveEntities()
-    activeView.value = 'liked'
+    activeView.value = 'home'
     loadingPlaylists.value = false
     loadingAlbums.value = false
     loadingArtists.value = false
@@ -362,6 +454,7 @@ export const useLibraryStore = defineStore('library', () => {
     playlists,
     albums,
     artists,
+    editablePlaylists,
     sidebarFilter,
     history,
     historyIndex,
@@ -373,6 +466,7 @@ export const useLibraryStore = defineStore('library', () => {
     activePlaylist,
     activeAlbum,
     activeArtist,
+    radioSeedTrack,
     activeContextUri,
     tracks,
     totalTracks,
@@ -391,10 +485,14 @@ export const useLibraryStore = defineStore('library', () => {
     loadLibrary,
     checkLiked,
     toggleLike,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
+    openHome,
     openLiked,
     openPlaylist,
     openAlbum,
     openArtist,
+    openTrackRadio,
     openSearch,
     search,
     reset,

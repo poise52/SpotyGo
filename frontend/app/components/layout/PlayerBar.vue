@@ -28,6 +28,7 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from 'reka-ui'
+import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Slider } from '~/components/ui/slider'
 import { RepeatMode } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -83,23 +84,23 @@ async function selectDevice(deviceId: string) {
 <template>
   <footer class="shrink-0 bg-background flex flex-col select-none">
     <div class="h-[84px] px-4 flex items-center justify-between gap-4">
-      <div class="w-[30%] min-w-[210px] flex items-center gap-3">
-        <img
-          v-if="playerStore.currentTrack?.album?.imageUrl"
-          :src="playerStore.currentTrack.album.imageUrl"
-          :alt="playerStore.currentTrack.name"
-          class="size-14 rounded-md object-cover shrink-0 bg-card"
-          decoding="async"
-        >
-        <div
-          v-else
-          class="size-14 rounded-md bg-card text-muted-foreground flex items-center justify-center shrink-0"
-        >
-          <Music2 class="size-5" />
-        </div>
+      <TrackContextMenu v-if="playerStore.currentTrack" :track="playerStore.currentTrack">
+        <div class="w-[30%] min-w-[210px] flex items-center gap-3">
+          <img
+            v-if="playerStore.currentTrack.album?.imageUrl"
+            :src="playerStore.currentTrack.album.imageUrl"
+            :alt="playerStore.currentTrack.name"
+            class="size-14 rounded-md object-cover shrink-0 bg-card"
+            decoding="async"
+          >
+          <div
+            v-else
+            class="size-14 rounded-md bg-card text-muted-foreground flex items-center justify-center shrink-0"
+          >
+            <Music2 class="size-5" />
+          </div>
 
-        <div class="min-w-0 flex-1">
-          <template v-if="playerStore.currentTrack">
+          <div class="min-w-0 flex-1">
             <button
               v-if="playerStore.currentTrack.album?.uri"
               type="button"
@@ -132,26 +133,33 @@ async function selectDevice(deviceId: string) {
               </template>
               <span v-else>{{ formatArtists(playerStore.currentTrack.artists) }}</span>
             </p>
-          </template>
-          <p v-else class="text-sm text-muted-foreground truncate">
+          </div>
+
+          <button
+            type="button"
+            :aria-label="isCurrentLiked ? 'Убрать из любимых' : 'Добавить в любимые'"
+            :class="[
+              'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+              isCurrentLiked
+                ? 'text-primary'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="libraryStore.toggleLike(playerStore.currentTrack.uri)"
+          >
+            <Heart :class="['size-4', isCurrentLiked ? 'fill-current' : '']" />
+          </button>
+        </div>
+      </TrackContextMenu>
+
+      <div v-else class="w-[30%] min-w-[210px] flex items-center gap-3">
+        <div class="size-14 rounded-md bg-card text-muted-foreground flex items-center justify-center shrink-0">
+          <Music2 class="size-5" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm text-muted-foreground truncate">
             Ничего не играет
           </p>
         </div>
-
-        <button
-          v-if="playerStore.currentTrack"
-          type="button"
-          :aria-label="isCurrentLiked ? 'Убрать из любимых' : 'Добавить в любимые'"
-          :class="[
-            'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
-            isCurrentLiked
-              ? 'text-primary'
-              : 'text-muted-foreground hover:text-foreground',
-          ]"
-          @click="libraryStore.toggleLike(playerStore.currentTrack.uri)"
-        >
-          <Heart :class="['size-4', isCurrentLiked ? 'fill-current' : '']" />
-        </button>
       </div>
 
       <div class="w-[40%] max-w-[620px] flex flex-col items-center gap-1.5">

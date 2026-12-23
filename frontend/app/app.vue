@@ -3,6 +3,7 @@ import '@wailsio/runtime'
 import 'vue-sonner/style.css'
 import { toast } from 'vue-sonner'
 import AuthScreen from '~/components/auth/AuthScreen.vue'
+import HomeView from '~/components/home/HomeView.vue'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
 import PlayerBar from '~/components/layout/PlayerBar.vue'
 import QueuePanel from '~/components/layout/QueuePanel.vue'
@@ -42,9 +43,9 @@ watch(
   () => authStore.isAuthenticated,
   async (authenticated) => {
     if (authenticated) {
+      libraryStore.openHome(libraryStore.history.length === 0)
       await Promise.all([
         libraryStore.loadLibrary(),
-        libraryStore.openLiked(),
         playerStore.init(),
         settingsStore.load(),
       ])
@@ -109,7 +110,8 @@ onUnmounted(() => {
 
       <div class="flex-1 min-h-0 flex gap-2 px-2">
         <AppSidebar />
-        <SearchView v-if="libraryStore.activeView === 'search'" />
+        <HomeView v-if="libraryStore.activeView === 'home'" />
+        <SearchView v-else-if="libraryStore.activeView === 'search'" />
         <TrackList v-else />
         <QueuePanel v-if="playerStore.queueOpen" />
       </div>

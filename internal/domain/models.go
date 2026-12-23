@@ -51,6 +51,7 @@ type Playlist struct {
 	ImageURL    string `json:"imageUrl,omitempty"`
 	Owner       string `json:"owner,omitempty"`
 	TrackCount  int    `json:"trackCount"`
+	CanEdit     bool   `json:"canEdit"`
 }
 
 type TrackPage struct {
@@ -70,6 +71,7 @@ type PlayerState struct {
 	Status      PlaybackStatus `json:"status"`
 	Track       *Track         `json:"track,omitempty"`
 	Queue       []Track        `json:"queue,omitempty"`
+	Previous    []Track        `json:"previous,omitempty"`
 	ContextURI  string         `json:"contextUri,omitempty"`
 	IsJam       bool           `json:"isJam"`
 	PositionMs  int64          `json:"positionMs"`
@@ -79,6 +81,25 @@ type PlayerState struct {
 	Shuffle     bool           `json:"shuffle"`
 	Repeat      RepeatMode     `json:"repeat"`
 	DeviceName  string         `json:"deviceName"`
+}
+
+type JamMember struct {
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	ImageURL    string `json:"imageUrl,omitempty"`
+	IsHost      bool   `json:"isHost"`
+}
+
+type JamInfo struct {
+	Active       bool        `json:"active"`
+	Supported    bool        `json:"supported"`
+	SessionID    string      `json:"sessionId,omitempty"`
+	JoinURL      string      `json:"joinUrl,omitempty"`
+	HostName     string      `json:"hostName,omitempty"`
+	Members      []JamMember `json:"members"`
+	IsHost       bool        `json:"isHost"`
+	AllowControl bool        `json:"allowControl"`
 }
 
 type ConnectDevice struct {
