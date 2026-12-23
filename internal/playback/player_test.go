@@ -633,7 +633,11 @@ func TestPlaybackResumesAfterEngineRestart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			player, engine, _ := newTestPlayer(t, true)
 			playAlbum(engine)
-			engine.update(false, func() { engine.state.Status = tc.before })
+			engine.update(false, func() {
+				engine.state.Status = tc.before
+				engine.state.PositionMs = 60_000
+				engine.state.UpdatedAtMs = time.Now().UnixMilli()
+			})
 			engine.took()
 
 			engine.update(false, func() {
@@ -643,17 +647,21 @@ func TestPlaybackResumesAfterEngineRestart(t *testing.T) {
 			engine.update(false, func() { engine.offline = false })
 			engine.update(true, func() {
 				engine.state.Track = &domain.Track{URI: tc.restored, Name: "Restored"}
-				engine.state.Status = tc.after
 			})
+			engine.update(false, func() { engine.state.Status = tc.after })
 
 			deadline := time.Now().Add(300 * time.Millisecond)
-			resumed := false
-			for !resumed && time.Now().Before(deadline) {
-				resumed = slices.Contains(engine.took(), "resume")
+			var calls []string
+			for !slices.Contains(calls, "resume") && time.Now().Before(deadline) {
+				calls = append(calls, engine.took()...)
 				time.Sleep(5 * time.Millisecond)
 			}
-			if resumed != tc.want {
-				t.Fatalf("resumed=%v, want %v; state %+v", resumed, tc.want, player.State())
+			want := []string(nil)
+			if tc.want {
+				want = []string{"seek", "resume"}
+			}
+			if !slices.Equal(calls, want) {
+				t.Fatalf("calls %v, want %v; state %+v", calls, want, player.State())
 			}
 		})
 	}
