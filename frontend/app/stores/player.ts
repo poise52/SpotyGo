@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import * as PlayerService from '~/bindings/spotygo/internal/service/playerservice'
-import { PlaybackStatus, PlayerState, RepeatMode } from '~/bindings/spotygo/internal/domain/models'
+import {
+  type ConnectDevice,
+  PlaybackStatus,
+  PlayerState,
+  RepeatMode,
+  type Track,
+} from '~/bindings/spotygo/internal/domain/models'
 
 export const usePlayerStore = defineStore('player', () => {
   const state = ref<PlayerState>(
@@ -10,13 +16,24 @@ export const usePlayerStore = defineStore('player', () => {
       volume: 50,
       repeat: RepeatMode.RepeatOff,
       deviceName: 'SpotyGo',
+      isJam: false,
+      queue: [],
     }),
   )
   const lastNonZeroVolume = ref(50)
+  const queueOpen = ref(false)
+  const devices = ref<ConnectDevice[]>([])
+  const loadingDevices = ref(false)
 
   const isPlaying = computed(() => state.value.status === PlaybackStatus.StatusPlaying)
   const isLoading = computed(() => state.value.status === PlaybackStatus.StatusLoading)
   const currentTrack = computed(() => state.value.track ?? null)
+  const queue = computed<Track[]>(() => state.value.queue ?? [])
+  const isJam = computed(() => Boolean(state.value.isJam))
+
+  function toggleQueue() {
+    queueOpen.value = !queueOpen.value
+  }
 
   async function init() {
     try {
@@ -38,6 +55,28 @@ export const usePlayerStore = defineStore('player', () => {
 
   function isCurrentTrack(uri: string): boolean {
     return Boolean(uri && state.value.track?.uri === uri)
+  }
+
+  async function loadDevices() {
+    loadingDevices.value = true
+    try {
+      devices.value = await PlayerService.GetConnectDevices()
+    } catch (err) {
+      toast.error(`Не удалось загрузить устройства: ${String(err)}`)
+    } finally {
+      loadingDevices.value = false
+    }
+  }
+
+  async function transferDevice(deviceId: string) {
+    if (!deviceId) return
+    try {
+      await PlayerService.TransferPlayback(deviceId)
+      toast.success('Воспроизведение переключено')
+      await loadDevices()
+    } catch (err) {
+      toast.error(`Не удалось переключить устройство: ${String(err)}`)
+    }
   }
 
   async function play(uri: string, contextUri = '') {
@@ -135,9 +174,17 @@ export const usePlayerStore = defineStore('player', () => {
     isPlaying,
     isLoading,
     currentTrack,
+    queue,
+    isJam,
+    queueOpen,
+    devices,
+    loadingDevices,
+    toggleQueue,
     init,
     applyState,
     isCurrentTrack,
+    loadDevices,
+    transferDevice,
     play,
     togglePlay,
     next,

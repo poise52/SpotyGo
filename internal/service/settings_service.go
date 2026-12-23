@@ -1,0 +1,60 @@
+package service
+
+import (
+	"context"
+
+	"spotygo/internal/domain"
+)
+
+type SettingsService struct {
+	store       domain.SettingsStore
+	onApply     func(ctx context.Context, prev, next domain.AppSettings) error
+	soloistInfo func() domain.SoloistInfo
+}
+
+func NewSettingsService(
+	store domain.SettingsStore,
+	onApply func(ctx context.Context, prev, next domain.AppSettings) error,
+	soloistInfo func() domain.SoloistInfo,
+) *SettingsService {
+	return &SettingsService{
+		store:       store,
+		onApply:     onApply,
+		soloistInfo: soloistInfo,
+	}
+}
+
+func (s *SettingsService) GetSettings() (domain.AppSettings, error) {
+	return s.store.Load()
+}
+
+func (s *SettingsService) SaveSettings(ctx context.Context, next domain.AppSettings) (domain.AppSettings, error) {
+	prev, err := s.store.Load()
+	if err != nil {
+		prev = domain.DefaultAppSettings()
+	}
+
+	if err := s.store.Save(next); err != nil {
+		return prev, err
+	}
+
+	normalized, err := s.store.Load()
+	if err != nil {
+		return next, err
+	}
+
+	if s.onApply != nil {
+		if err := s.onApply(ctx, prev, normalized); err != nil {
+			return normalized, err
+		}
+	}
+
+	return normalized, nil
+}
+
+func (s *SettingsService) GetSoloistInfo() domain.SoloistInfo {
+	if s.soloistInfo == nil {
+		return domain.SoloistInfo{ExpiresInDays: -1, AudioDevices: []string{}}
+	}
+	return s.soloistInfo()
+}

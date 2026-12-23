@@ -129,6 +129,7 @@ func (b *bridgeServer) Emit(ev *daemon.ApiEvent) {
 		b.state.Status = domain.StatusPlaying
 		if data, ok := ev.Data.(daemon.ApiEventDataPlaying); ok {
 			b.state.ContextURI = data.ContextUri
+			b.state.IsJam = strings.HasPrefix(b.state.ContextURI, "spotify:list:jam-list:")
 		}
 		b.state.UpdatedAtMs = now
 
@@ -221,6 +222,7 @@ func (b *bridgeServer) syncStatus() {
 	b.state.DeviceName = status.DeviceName
 	if status.ContextUri != nil {
 		b.state.ContextURI = *status.ContextUri
+		b.state.IsJam = strings.HasPrefix(b.state.ContextURI, "spotify:list:jam-list:")
 	}
 	if status.VolumeSteps > 0 {
 		b.state.Volume = int((status.Volume * 100) / status.VolumeSteps)

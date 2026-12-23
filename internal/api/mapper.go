@@ -70,6 +70,14 @@ func mapAlbum(a daemon.ApiLibraryAlbum) domain.Album {
 	}
 }
 
+func mapAlbums(items []daemon.ApiLibraryAlbum) []domain.Album {
+	out := make([]domain.Album, 0, len(items))
+	for _, a := range items {
+		out = append(out, mapAlbum(a))
+	}
+	return out
+}
+
 func mapArtist(a daemon.ApiLibraryArtist) domain.Artist {
 	return domain.Artist{
 		ID:       extractID(a.Uri),
@@ -77,6 +85,38 @@ func mapArtist(a daemon.ApiLibraryArtist) domain.Artist {
 		Name:     a.Name,
 		ImageURL: derefString(a.ImageUrl),
 	}
+}
+
+func mapArtists(items []daemon.ApiLibraryArtist) []domain.Artist {
+	out := make([]domain.Artist, 0, len(items))
+	for _, a := range items {
+		out = append(out, mapArtist(a))
+	}
+	return out
+}
+
+func mapConnectDevices(items []daemon.ApiConnectDevice) []domain.ConnectDevice {
+	out := make([]domain.ConnectDevice, 0, len(items))
+	for _, d := range items {
+		out = append(out, domain.ConnectDevice{
+			ID:       d.Id,
+			Name:     d.Name,
+			Type:     d.Type,
+			IsActive: d.IsActive,
+			Volume:   normalizeConnectVolume(d.Volume),
+		})
+	}
+	return out
+}
+
+func normalizeConnectVolume(v int32) int {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 65535 {
+		return 100
+	}
+	return int((int64(v)*100 + 32767) / 65535)
 }
 
 func mapArtistPairs(names, uris []string) []domain.Artist {

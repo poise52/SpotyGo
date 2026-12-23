@@ -22,11 +22,16 @@ type Engine struct {
 	deviceName   string
 	metadataOnly bool
 
-	mu        sync.Mutex
-	bridge    *bridgeServer
-	daemonApp *daemon.App
-	cancelRun context.CancelFunc
-	runDone   chan struct{}
+	mu           sync.Mutex
+	bridge       *bridgeServer
+	daemonApp    *daemon.App
+	cancelRun    context.CancelFunc
+	runDone      chan struct{}
+	lastCredType string
+	imageSize    string
+	audioDevice  string
+	initialVol   int
+	normOff      bool
 }
 
 var _ domain.PlayerEngine = (*Engine)(nil)
@@ -38,12 +43,64 @@ func NewMetadataEngine(log *slog.Logger, store *storage.StateStore, bus domain.E
 }
 
 func NewEngine(log *slog.Logger, store *storage.StateStore, bus domain.EventBus, deviceName string) *Engine {
+	defaults := domain.DefaultAppSettings()
 	return &Engine{
 		log:        log,
 		store:      store,
 		bus:        bus,
 		deviceName: deviceName,
+		imageSize:  defaults.ImageSize,
+		initialVol: defaults.InitialVolume,
+		normOff:    defaults.VolumeNormalization == "off",
 	}
+}
+
+func (e *Engine) Configure(settings domain.AppSettings) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	switch strings.ToLower(strings.TrimSpace(settings.ImageSize)) {
+	case "default", "small", "medium", "large", "xlarge":
+		e.imageSize = strings.ToLower(strings.TrimSpace(settings.ImageSize))
+	default:
+		e.imageSize = "medium"
+	}
+
+	e.audioDevice = strings.TrimSpace(settings.AudioDevice)
+
+	vol := settings.InitialVolume
+	if vol < 0 {
+		vol = 0
+	}
+	if vol > 100 {
+		vol = 100
+	}
+	e.initialVol = vol
+	e.normOff = strings.EqualFold(strings.TrimSpace(settings.VolumeNormalization), "off")
+}
+
+func (e *Engine) SetMetadataOnly(enabled bool) {
+	e.mu.Lock()
+	e.metadataOnly = enabled
+	e.mu.Unlock()
+}
+
+func (e *Engine) IsMetadataOnly() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.metadataOnly
+}
+
+func (e *Engine) RestartIfRunning(ctx context.Context) error {
+	e.mu.Lock()
+	running := e.daemonApp != nil
+	credType := e.lastCredType
+	e.mu.Unlock()
+
+	if !running || credType == "" {
+		return nil
+	}
+	return e.startDaemon(credType)
 }
 
 func (e *Engine) RestoreSession(ctx context.Context) (domain.AuthStatus, error) {
@@ -117,15 +174,16 @@ func (e *Engine) startDaemon(credType string) error {
 		DeviceName:            e.deviceName,
 		DeviceType:            "computer",
 		AudioBackend:          "audio-toolbox",
+		AudioDevice:           e.audioDevice,
 		Bitrate:               320,
 		VolumeSteps:           100,
-		InitialVolume:         80,
-		ImageSize:             "large",
-		NormalisationDisabled: false,
+		InitialVolume:         uint32(e.initialVol),
+		ImageSize:             e.imageSize,
+		NormalisationDisabled: e.normOff,
 		Metadata: daemon.MetadataConfig{
 			Enabled:      true,
 			ContextSweep: true,
-			MaxTracks:    500,
+			MaxTracks:    150,
 		},
 		Search: daemon.SearchConfig{
 			Enabled: true,
@@ -157,6 +215,7 @@ func (e *Engine) startDaemon(credType string) error {
 	e.daemonApp = app
 	e.cancelRun = cancel
 	e.runDone = done
+	e.lastCredType = credType
 
 	go func() {
 		defer close(done)
@@ -178,6 +237,7 @@ func (e *Engine) stopDaemon() {
 	e.daemonApp = nil
 	e.bridge = nil
 	e.runDone = nil
+	e.lastCredType = ""
 	e.mu.Unlock()
 
 	if cancel != nil {

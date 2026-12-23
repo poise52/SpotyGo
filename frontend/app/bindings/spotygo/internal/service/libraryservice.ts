@@ -9,6 +9,36 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as domain$0 from "../domain/models.js";
 
+export function GetAlbumTracks(albumURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
+    return $Call.ByID(4284019227, albumURI, offset, limit).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function GetArtistTracks(artistURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
+    return $Call.ByID(3260732439, artistURI, offset, limit).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function GetLibraryAlbums(offset: number, limit: number): $CancellablePromise<domain$0.Album[]> {
+    return $Call.ByID(2773245159, offset, limit).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function GetLibraryArtists(offset: number, limit: number): $CancellablePromise<domain$0.Artist[]> {
+    return $Call.ByID(3134627321, offset, limit).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+export function GetLikedStates(uris: string[]): $CancellablePromise<{ [_ in string]?: boolean }> {
+    return $Call.ByID(741066771, uris).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function GetLikedTracks(offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
     return $Call.ByID(201721489, offset, limit).then(($result: any) => {
         return $$createType0($result);
@@ -23,18 +53,27 @@ export function GetPlaylistTracks(playlistID: string, offset: number, limit: num
 
 export function GetPlaylists(offset: number, limit: number): $CancellablePromise<domain$0.Playlist[]> {
     return $Call.ByID(1817172099, offset, limit).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType7($result);
     });
 }
 
 export function Search(query: string, limit: number): $CancellablePromise<domain$0.SearchResult> {
     return $Call.ByID(649351532, query, limit).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType8($result);
     });
+}
+
+export function SetLiked(uri: string, liked: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3029537253, uri, liked);
 }
 
 // Private type creation functions
 const $$createType0 = domain$0.TrackPage.createFrom;
-const $$createType1 = domain$0.Playlist.createFrom;
+const $$createType1 = domain$0.Album.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = domain$0.SearchResult.createFrom;
+const $$createType3 = domain$0.Artist.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = domain$0.Playlist.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = domain$0.SearchResult.createFrom;

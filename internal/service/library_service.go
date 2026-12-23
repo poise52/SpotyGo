@@ -26,6 +26,30 @@ func (s *LibraryService) GetLikedTracks(ctx context.Context, offset, limit int) 
 	return s.provider.GetLikedTracks(ctx, offset, limit)
 }
 
+func (s *LibraryService) GetLibraryAlbums(ctx context.Context, offset, limit int) ([]domain.Album, error) {
+	return s.provider.GetLibraryAlbums(ctx, offset, limit)
+}
+
+func (s *LibraryService) GetLibraryArtists(ctx context.Context, offset, limit int) ([]domain.Artist, error) {
+	return s.provider.GetLibraryArtists(ctx, offset, limit)
+}
+
+func (s *LibraryService) GetAlbumTracks(ctx context.Context, albumURI string, offset, limit int) (domain.TrackPage, error) {
+	return s.provider.GetAlbumTracks(ctx, albumURI, offset, limit)
+}
+
+func (s *LibraryService) GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (domain.TrackPage, error) {
+	return s.provider.GetArtistTracks(ctx, artistURI, offset, limit)
+}
+
+func (s *LibraryService) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
+	return s.provider.GetLikedStates(ctx, uris)
+}
+
+func (s *LibraryService) SetLiked(ctx context.Context, uri string, liked bool) error {
+	return s.provider.SetLiked(ctx, uri, liked)
+}
+
 func (s *LibraryService) Search(ctx context.Context, query string, limit int) (domain.SearchResult, error) {
 	return s.provider.Search(ctx, query, limit)
 }

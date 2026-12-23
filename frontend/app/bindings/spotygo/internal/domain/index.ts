@@ -3,13 +3,16 @@
 
 export {
     Album,
+    AppSettings,
     Artist,
     AuthStatus,
+    ConnectDevice,
     PlaybackStatus,
     PlayerState,
     Playlist,
     RepeatMode,
     SearchResult,
+    SoloistInfo,
     Track,
     TrackPage
 } from "./models.js";

@@ -37,9 +37,22 @@ type PlayerEngine interface {
 	Close() error
 }
 
+type SettingsStore interface {
+	Load() (AppSettings, error)
+	Save(settings AppSettings) error
+}
+
 type LibraryProvider interface {
 	GetPlaylists(ctx context.Context, offset, limit int) ([]Playlist, error)
 	GetPlaylistTracks(ctx context.Context, playlistID string, offset, limit int) (TrackPage, error)
 	GetLikedTracks(ctx context.Context, offset, limit int) (TrackPage, error)
+	GetLibraryAlbums(ctx context.Context, offset, limit int) ([]Album, error)
+	GetLibraryArtists(ctx context.Context, offset, limit int) ([]Artist, error)
+	GetAlbumTracks(ctx context.Context, albumURI string, offset, limit int) (TrackPage, error)
+	GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (TrackPage, error)
+	GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error)
+	SetLiked(ctx context.Context, uri string, liked bool) error
+	GetConnectDevices(ctx context.Context) ([]ConnectDevice, error)
+	TransferPlayback(ctx context.Context, deviceID string) error
 	Search(ctx context.Context, query string, limit int) (SearchResult, error)
 }

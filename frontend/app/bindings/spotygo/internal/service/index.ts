@@ -4,11 +4,13 @@
 import * as AuthService from "./authservice.js";
 import * as LibraryService from "./libraryservice.js";
 import * as PlayerService from "./playerservice.js";
+import * as SettingsService from "./settingsservice.js";
 import * as SystemService from "./systemservice.js";
 export {
     AuthService,
     LibraryService,
     PlayerService,
+    SettingsService,
     SystemService
 };
 

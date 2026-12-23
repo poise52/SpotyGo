@@ -69,7 +69,9 @@ type SearchResult struct {
 type PlayerState struct {
 	Status      PlaybackStatus `json:"status"`
 	Track       *Track         `json:"track,omitempty"`
+	Queue       []Track        `json:"queue,omitempty"`
 	ContextURI  string         `json:"contextUri,omitempty"`
+	IsJam       bool           `json:"isJam"`
 	PositionMs  int64          `json:"positionMs"`
 	DurationMs  int64          `json:"durationMs"`
 	UpdatedAtMs int64          `json:"updatedAtMs"`
@@ -77,6 +79,41 @@ type PlayerState struct {
 	Shuffle     bool           `json:"shuffle"`
 	Repeat      RepeatMode     `json:"repeat"`
 	DeviceName  string         `json:"deviceName"`
+}
+
+type ConnectDevice struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	IsActive bool   `json:"isActive"`
+	Volume   int    `json:"volume"`
+}
+
+type AppSettings struct {
+	AudioDevice         string `json:"audioDevice"`
+	ExclusiveAudio      bool   `json:"exclusiveAudio"`
+	VolumeNormalization string `json:"volumeNormalization"`
+	InitialVolume       int    `json:"initialVolume"`
+	SoloistPath         string `json:"soloistPath"`
+	ImageSize           string `json:"imageSize"`
+	AudioBackend        string `json:"audioBackend"`
+}
+
+type SoloistInfo struct {
+	Found         bool     `json:"found"`
+	Path          string   `json:"path"`
+	Version       string   `json:"version"`
+	ExpiresInDays int      `json:"expiresInDays"`
+	AudioDevices  []string `json:"audioDevices"`
+}
+
+func DefaultAppSettings() AppSettings {
+	return AppSettings{
+		VolumeNormalization: "auto",
+		InitialVolume:       50,
+		ImageSize:           "medium",
+		AudioBackend:        "soloist",
+	}
 }
 
 type AuthStatus struct {

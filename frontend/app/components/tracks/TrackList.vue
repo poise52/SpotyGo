@@ -1,6 +1,17 @@
 <script setup lang="ts">
-import { Clock, Heart, ListPlus, Music2, Pause, Play, Shuffle, Volume2 } from '@lucide/vue'
-import { ScrollArea } from '~/components/ui/scroll-area'
+import {
+  Clock,
+  Disc3,
+  Heart,
+  ListPlus,
+  Music2,
+  Pause,
+  Play,
+  Shuffle,
+  UserRound,
+  Volume2,
+} from '@lucide/vue'
+import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -8,12 +19,49 @@ import { formatArtists, formatDuration } from '~/utils/format'
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 
+const scrollParentRef = ref<HTMLElement | null>(null)
+
 const isLikedView = computed(() => libraryStore.activeView === 'liked')
-const headerTitle = computed(() => (isLikedView.value ? 'Любимые треки' : (libraryStore.activePlaylist?.name || 'Плейлист')))
-const headerLabel = computed(() => (isLikedView.value ? 'Коллекция' : 'Плейлист'))
-const headerDescription = computed(() => (isLikedView.value ? '' : (libraryStore.activePlaylist?.description || '')))
-const headerOwner = computed(() => (isLikedView.value ? '' : (libraryStore.activePlaylist?.owner || '')))
-const headerCover = computed(() => (isLikedView.value ? '' : (libraryStore.activePlaylist?.imageUrl || '')))
+const isAlbumView = computed(() => libraryStore.activeView === 'album')
+const isArtistView = computed(() => libraryStore.activeView === 'artist')
+
+const headerTitle = computed(() => {
+  if (isLikedView.value) return 'Любимые треки'
+  if (isAlbumView.value) return libraryStore.activeAlbum?.name || 'Альбом'
+  if (isArtistView.value) return libraryStore.activeArtist?.name || 'Исполнитель'
+  return libraryStore.activePlaylist?.name || 'Плейлист'
+})
+
+const headerLabel = computed(() => {
+  if (isLikedView.value) return 'Коллекция'
+  if (isAlbumView.value) return 'Альбом'
+  if (isArtistView.value) return 'Исполнитель'
+  return 'Плейлист'
+})
+
+const headerDescription = computed(() => {
+  if (libraryStore.activeView === 'playlist') {
+    return libraryStore.activePlaylist?.description || ''
+  }
+  return ''
+})
+
+const headerOwner = computed(() => {
+  if (libraryStore.activeView === 'playlist') {
+    return libraryStore.activePlaylist?.owner || ''
+  }
+  return ''
+})
+
+const headerCover = computed(() => {
+  if (isAlbumView.value) return libraryStore.activeAlbum?.imageUrl || ''
+  if (isArtistView.value) return libraryStore.activeArtist?.imageUrl || ''
+  if (libraryStore.activeView === 'playlist') return libraryStore.activePlaylist?.imageUrl || ''
+  return ''
+})
+
+const albumYear = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.year || 0) : 0))
+const albumArtists = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.artists ?? []) : []))
 const displayedCount = computed(() => libraryStore.totalTracks || libraryStore.tracks.length)
 
 const isCurrentContextActive = computed(() => {
@@ -25,6 +73,38 @@ const isCurrentContextActive = computed(() => {
 })
 
 const isCurrentContextPlaying = computed(() => isCurrentContextActive.value && playerStore.isPlaying)
+
+const rowVirtualizer = useVirtualizer(
+  computed(() => ({
+    count: libraryStore.tracks.length,
+    getScrollElement: () => scrollParentRef.value,
+    estimateSize: () => 56,
+    overscan: 8,
+  })),
+)
+
+const virtualRows = computed(() =>
+  rowVirtualizer.value.getVirtualItems().flatMap((v) => {
+    const track = libraryStore.tracks[v.index]
+    if (!track) return []
+    return [{
+      key: `${track.uri}-${v.index}`,
+      index: v.index,
+      start: v.start,
+      size: v.size,
+      track,
+    }]
+  }),
+)
+
+watch(
+  () => [libraryStore.activeView, libraryStore.activeContextUri],
+  () => {
+    if (scrollParentRef.value) {
+      scrollParentRef.value.scrollTop = 0
+    }
+  },
+)
 
 function playRow(track: Track) {
   if (playerStore.isCurrentTrack(track.uri)) {
@@ -43,15 +123,20 @@ function playHeaderAction() {
   if (!first) return
   playerStore.play(first.uri, libraryStore.activeContextUri)
 }
+
+function isLiked(uri: string): boolean {
+  return Boolean(uri && libraryStore.likedMap[uri])
+}
 </script>
 
 <template>
   <section class="flex-1 min-w-0 min-h-0 rounded-lg bg-card flex flex-col overflow-hidden">
-    <ScrollArea class="h-full w-full">
+    <div ref="scrollParentRef" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden track-scroll">
       <div class="px-6 pt-6 pb-5 flex items-end gap-5 bg-gradient-to-b from-secondary/70 to-card">
         <div
           :class="[
-            'size-[152px] rounded-md shrink-0 overflow-hidden flex items-center justify-center',
+            'size-[152px] shrink-0 overflow-hidden flex items-center justify-center',
+            isArtistView ? 'rounded-full' : 'rounded-md',
             isLikedView ? 'bg-primary/15 text-primary' : 'bg-secondary text-muted-foreground',
           ]"
         >
@@ -61,7 +146,10 @@ function playHeaderAction() {
             :src="headerCover"
             :alt="headerTitle"
             class="size-full object-cover"
+            decoding="async"
           >
+          <UserRound v-else-if="isArtistView" class="size-16" />
+          <Disc3 v-else-if="isAlbumView" class="size-16" />
           <Music2 v-else class="size-16" />
         </div>
 
@@ -78,10 +166,32 @@ function playHeaderAction() {
           >
             {{ headerDescription }}
           </p>
-          <p class="text-sm text-muted-foreground tabular-nums">
-            <span v-if="headerOwner" class="text-foreground font-medium">{{ headerOwner }}</span>
-            <span v-if="headerOwner"> · </span>
-            <span>{{ displayedCount }} треков</span>
+          <p class="text-sm text-muted-foreground tabular-nums flex flex-wrap items-center gap-x-1">
+            <template v-if="isAlbumView && albumArtists.length > 0">
+              <template v-for="(artist, idx) in albumArtists" :key="artist.uri || idx">
+                <button
+                  v-if="artist.uri"
+                  type="button"
+                  class="text-foreground font-medium hover:underline cursor-pointer"
+                  @click="libraryStore.openArtist(artist)"
+                >
+                  {{ artist.name }}
+                </button>
+                <span v-else class="text-foreground font-medium">{{ artist.name }}</span>
+                <span v-if="idx < albumArtists.length - 1">,</span>
+              </template>
+              <span> · </span>
+            </template>
+            <template v-if="isAlbumView && albumYear > 0">
+              <span>{{ albumYear }}</span>
+              <span> · </span>
+            </template>
+            <template v-if="headerOwner">
+              <span class="text-foreground font-medium">{{ headerOwner }}</span>
+              <span> · </span>
+            </template>
+            <span v-if="isArtistView">Популярные треки · {{ displayedCount }}</span>
+            <span v-else>{{ displayedCount }} треков</span>
           </p>
         </div>
       </div>
@@ -114,7 +224,7 @@ function playHeaderAction() {
       </div>
 
       <div class="px-4 pb-6">
-        <div class="sticky top-0 z-10 bg-card grid grid-cols-[40px_1fr_minmax(140px,0.7fr)_88px] gap-3 items-center px-3 py-2 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
+        <div class="sticky top-0 z-10 bg-card grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 py-2 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
           <span class="text-right">#</span>
           <span>Название</span>
           <span>Альбом</span>
@@ -127,7 +237,7 @@ function playHeaderAction() {
           <div
             v-for="idx in 10"
             :key="idx"
-            class="grid grid-cols-[40px_1fr_minmax(140px,0.7fr)_88px] gap-3 items-center px-3 py-2"
+            class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 h-14"
           >
             <Skeleton class="h-4 w-5 justify-self-end" />
             <div class="flex items-center gap-3 min-w-0">
@@ -152,27 +262,39 @@ function playHeaderAction() {
           </p>
         </div>
 
-        <div v-else class="mt-1 flex flex-col">
+        <div
+          v-else
+          class="mt-1 relative w-full"
+          :style="{ height: `${rowVirtualizer.getTotalSize()}px` }"
+        >
           <div
-            v-for="(track, index) in libraryStore.tracks"
-            :key="`${track.uri}-${index}`"
-            class="grid grid-cols-[40px_1fr_minmax(140px,0.7fr)_88px] gap-3 items-center px-3 py-2 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-            @dblclick="playRow(track)"
+            v-for="row in virtualRows"
+            :key="row.key"
+            class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+            :style="{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: `${row.size}px`,
+              transform: `translateY(${row.start}px)`,
+            }"
+            @dblclick="playRow(row.track)"
           >
             <div class="w-10 flex items-center justify-end">
               <div class="flex items-center justify-end group-hover:hidden group-focus-within:hidden">
                 <Volume2
-                  v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying"
+                  v-if="playerStore.isCurrentTrack(row.track.uri) && playerStore.isPlaying"
                   class="size-4 text-primary"
                 />
                 <span
                   v-else
                   :class="[
                     'text-sm tabular-nums',
-                    playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-muted-foreground',
+                    playerStore.isCurrentTrack(row.track.uri) ? 'text-primary' : 'text-muted-foreground',
                   ]"
                 >
-                  {{ index + 1 }}
+                  {{ row.index + 1 }}
                 </span>
               </div>
 
@@ -180,10 +302,10 @@ function playHeaderAction() {
                 type="button"
                 aria-label="Воспроизвести трек"
                 class="hidden group-hover:flex group-focus-within:flex size-7 items-center justify-center rounded text-foreground cursor-pointer"
-                @click="playRow(track)"
+                @click="playRow(row.track)"
               >
                 <Pause
-                  v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying"
+                  v-if="playerStore.isCurrentTrack(row.track.uri) && playerStore.isPlaying"
                   class="size-4 fill-current"
                 />
                 <Play v-else class="size-4 fill-current ml-0.5" />
@@ -192,11 +314,12 @@ function playHeaderAction() {
 
             <div class="flex items-center gap-3 min-w-0">
               <img
-                v-if="track.album?.imageUrl"
-                :src="track.album.imageUrl"
-                :alt="track.album?.name || track.name"
+                v-if="row.track.album?.imageUrl"
+                :src="row.track.album.imageUrl"
+                :alt="row.track.album?.name || row.track.name"
                 class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
                 loading="lazy"
+                decoding="async"
               >
               <div
                 v-else
@@ -209,37 +332,76 @@ function playHeaderAction() {
                 <p
                   :class="[
                     'text-sm font-medium truncate',
-                    playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
+                    playerStore.isCurrentTrack(row.track.uri) ? 'text-primary' : 'text-foreground',
                   ]"
                 >
-                  {{ track.name }}
+                  {{ row.track.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate">
-                  {{ formatArtists(track.artists) }}
+                  <template v-if="row.track.artists?.length">
+                    <template v-for="(artist, idx) in row.track.artists" :key="artist.uri || idx">
+                      <button
+                        v-if="artist.uri"
+                        type="button"
+                        class="hover:underline hover:text-foreground cursor-pointer transition-colors"
+                        @click.stop="libraryStore.openArtist(artist)"
+                      >
+                        {{ artist.name }}
+                      </button>
+                      <span v-else>{{ artist.name }}</span>
+                      <span v-if="idx < row.track.artists.length - 1">, </span>
+                    </template>
+                  </template>
+                  <span v-else>{{ formatArtists(row.track.artists) }}</span>
                 </p>
               </div>
             </div>
 
-            <span class="text-sm text-muted-foreground truncate">
-              {{ track.album?.name }}
-            </span>
+            <div class="min-w-0">
+              <button
+                v-if="row.track.album?.uri && row.track.album?.name"
+                type="button"
+                class="max-w-full text-sm text-muted-foreground hover:text-foreground hover:underline truncate text-left cursor-pointer transition-colors"
+                @click.stop="libraryStore.openAlbum(row.track.album)"
+              >
+                {{ row.track.album.name }}
+              </button>
+              <span v-else class="text-sm text-muted-foreground truncate block">
+                {{ row.track.album?.name }}
+              </span>
+            </div>
 
-            <div class="flex items-center justify-end gap-2">
+            <div class="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                :aria-label="isLiked(row.track.uri) ? 'Убрать из любимых' : 'Добавить в любимые'"
+                :class="[
+                  'size-7 rounded flex items-center justify-center transition-[opacity,color] cursor-pointer',
+                  isLiked(row.track.uri)
+                    ? 'opacity-100 text-primary'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground',
+                ]"
+                @click.stop="libraryStore.toggleLike(row.track.uri)"
+              >
+                <Heart :class="['size-4', isLiked(row.track.uri) ? 'fill-current' : '']" />
+              </button>
+
               <button
                 type="button"
                 aria-label="Добавить в очередь"
                 class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
-                @click.stop="playerStore.addToQueue(track.uri)"
+                @click.stop="playerStore.addToQueue(row.track.uri)"
               >
                 <ListPlus class="size-4" />
               </button>
+
               <span class="text-xs text-muted-foreground tabular-nums w-10 text-right">
-                {{ formatDuration(track.durationMs) }}
+                {{ formatDuration(row.track.durationMs) }}
               </span>
             </div>
           </div>
         </div>
       </div>
-    </ScrollArea>
+    </div>
   </section>
 </template>

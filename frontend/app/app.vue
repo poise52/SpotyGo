@@ -5,8 +5,11 @@ import { toast } from 'vue-sonner'
 import AuthScreen from '~/components/auth/AuthScreen.vue'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
 import PlayerBar from '~/components/layout/PlayerBar.vue'
+import QueuePanel from '~/components/layout/QueuePanel.vue'
 import TopBar from '~/components/layout/TopBar.vue'
 import SearchCommand from '~/components/search/SearchCommand.vue'
+import SearchView from '~/components/search/SearchView.vue'
+import SettingsDialog from '~/components/settings/SettingsDialog.vue'
 import TrackList from '~/components/tracks/TrackList.vue'
 import type { AuthStatus, PlayerState } from '~/bindings/spotygo/internal/domain/models'
 import type { AppErrorPayload, DeviceAuthInfo } from '~/types/events'
@@ -14,8 +17,10 @@ import type { AppErrorPayload, DeviceAuthInfo } from '~/types/events'
 const authStore = useAuthStore()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
+const settingsStore = useSettingsStore()
 
 const searchOpen = ref(false)
+const settingsOpen = ref(false)
 
 useWailsEvent<AuthStatus>('auth:changed', (status) => {
   authStore.setStatus(status)
@@ -38,9 +43,10 @@ watch(
   async (authenticated) => {
     if (authenticated) {
       await Promise.all([
-        libraryStore.loadPlaylists(),
+        libraryStore.loadLibrary(),
         libraryStore.openLiked(),
         playerStore.init(),
+        settingsStore.load(),
       ])
     } else {
       libraryStore.reset()
@@ -48,22 +54,32 @@ watch(
   },
 )
 
+watch(
+  [() => playerStore.currentTrack?.uri, () => authStore.isAuthenticated],
+  ([uri, authenticated]) => {
+    if (!uri || !authenticated) return
+    if (uri in libraryStore.likedMap) return
+    void libraryStore.checkLiked([uri])
+  },
+  { immediate: true },
+)
+
 function handleKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    if (authStore.isAuthenticated) {
+    if (authStore.isAuthenticated && !settingsOpen.value) {
       searchOpen.value = !searchOpen.value
     }
     return
   }
 
-  if (event.code !== 'Space' || !authStore.isAuthenticated || searchOpen.value) {
+  if (event.code !== 'Space' || !authStore.isAuthenticated || searchOpen.value || settingsOpen.value) {
     return
   }
 
   const active = document.activeElement as HTMLElement | null
   const tag = active?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || active?.isContentEditable) {
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) {
     return
   }
 
@@ -86,15 +102,21 @@ onUnmounted(() => {
     <AuthScreen v-if="!authStore.isAuthenticated" />
 
     <div v-else class="h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden">
-      <TopBar @open-search="searchOpen = true" />
+      <TopBar
+        @open-search="searchOpen = true"
+        @open-settings="settingsOpen = true"
+      />
 
       <div class="flex-1 min-h-0 flex gap-2 px-2">
         <AppSidebar />
-        <TrackList />
+        <SearchView v-if="libraryStore.activeView === 'search'" />
+        <TrackList v-else />
+        <QueuePanel v-if="playerStore.queueOpen" />
       </div>
 
       <PlayerBar />
       <SearchCommand v-model:open="searchOpen" />
+      <SettingsDialog v-model:open="settingsOpen" />
     </div>
 
     <Toaster position="bottom-right" theme="dark" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Disc3, ListPlus, Loader2, Music2, Search, UserRound } from '@lucide/vue'
+import { ArrowRight, Disc3, ListPlus, Loader2, Music2, Search, UserRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import {
   CommandDialog,
@@ -8,7 +8,7 @@ import {
   CommandList,
   CommandSeparator,
 } from '~/components/ui/command'
-import type { SearchResult } from '~/bindings/spotygo/internal/domain/models'
+import type { Album, Artist, SearchResult } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 const props = defineProps<{
@@ -95,8 +95,19 @@ function playTrack(uri: string) {
   closeDialog()
 }
 
-function playContext(uri: string) {
-  playerStore.play('', uri)
+function openAlbum(album: Album) {
+  void libraryStore.openAlbum(album)
+  closeDialog()
+}
+
+function openArtist(artist: Artist) {
+  void libraryStore.openArtist(artist)
+  closeDialog()
+}
+
+function openFullSearch() {
+  if (!trimmedQuery.value) return
+  void libraryStore.openSearch(trimmedQuery.value)
   closeDialog()
 }
 </script>
@@ -116,6 +127,7 @@ function playContext(uri: string) {
         autofocus
         placeholder="Треки, альбомы, исполнители..."
         class="h-10 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-hidden focus-visible:shadow-none"
+        @keydown.enter.prevent="openFullSearch"
       >
       <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin text-muted-foreground" />
     </div>
@@ -156,6 +168,7 @@ function playContext(uri: string) {
               :src="track.album.imageUrl"
               :alt="track.name"
               class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
+              decoding="async"
             >
             <div
               v-else
@@ -196,13 +209,14 @@ function playContext(uri: string) {
             :key="album.uri"
             :value="album.uri"
             class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
-            @select="playContext(album.uri)"
+            @select="openAlbum(album)"
           >
             <img
               v-if="album.imageUrl"
               :src="album.imageUrl"
               :alt="album.name"
               class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
+              decoding="async"
             >
             <div
               v-else
@@ -233,13 +247,14 @@ function playContext(uri: string) {
             :key="artist.uri"
             :value="artist.uri"
             class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
-            @select="playContext(artist.uri)"
+            @select="openArtist(artist)"
           >
             <img
               v-if="artist.imageUrl"
               :src="artist.imageUrl"
               :alt="artist.name"
               class="size-9 rounded-full object-cover shrink-0 bg-secondary"
+              decoding="async"
             >
             <div
               v-else
@@ -260,5 +275,19 @@ function playContext(uri: string) {
         </CommandGroup>
       </template>
     </CommandList>
+
+    <div
+      v-if="trimmedQuery"
+      class="border-t border-border p-1.5"
+    >
+      <button
+        type="button"
+        class="w-full h-9 px-3 rounded-md flex items-center justify-between gap-2 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+        @click="openFullSearch"
+      >
+        <span class="truncate">Показать все результаты для «{{ trimmedQuery }}»</span>
+        <ArrowRight class="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+    </div>
   </CommandDialog>
 </template>

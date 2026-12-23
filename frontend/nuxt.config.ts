@@ -34,6 +34,7 @@ export default defineNuxtConfig({
 
   experimental: {
     appManifest: false,
+    payloadExtraction: false,
   },
 
   router: {

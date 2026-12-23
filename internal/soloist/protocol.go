@@ -52,6 +52,10 @@ type wsTrackChanged struct {
 	Item wsItem `json:"item"`
 }
 
+type wsQueueChanged struct {
+	Upcoming []wsItem `json:"upcoming"`
+}
+
 type wsPlaybackState struct {
 	Status   string     `json:"status"`
 	Item     wsItem     `json:"item"`
@@ -180,11 +184,21 @@ func mapItemToTrack(item wsItem) *domain.Track {
 	}
 }
 
+func mapQueueItems(items []wsItem) []domain.Track {
+	out := make([]domain.Track, 0, len(items))
+	for _, item := range items {
+		if track := mapItemToTrack(item); track != nil {
+			out = append(out, *track)
+		}
+	}
+	return out
+}
+
 func pickCoverURL(vis *wsVisualIdentity) string {
 	if vis == nil || len(vis.Cover) == 0 {
 		return ""
 	}
-	for _, preferred := range []string{"large", "default", "xlarge", "small"} {
+	for _, preferred := range []string{"default", "medium", "small", "large"} {
 		for _, c := range vis.Cover {
 			if c.Size == preferred && c.URL != "" {
 				return c.URL

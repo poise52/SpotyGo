@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -50,6 +51,167 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 
 	uri := fmt.Sprintf("spotify:user:%s:collection", status.Username)
 	return c.loadContextTracks(ctx, uri, offset, limit)
+}
+
+func (c *Client) GetLibraryAlbums(ctx context.Context, offset, limit int) ([]domain.Album, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	raw, err := c.req.Request(ctx, daemon.ApiRequestTypeLibraryAlbums, daemon.ApiRequestDataLibraryPage{
+		Offset: offset,
+		Limit:  limit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fetch library albums: %w", err)
+	}
+
+	resp, ok := raw.(*daemon.ApiLibraryAlbums)
+	if !ok || resp == nil {
+		return []domain.Album{}, nil
+	}
+
+	return mapAlbums(resp.Items), nil
+}
+
+func (c *Client) GetLibraryArtists(ctx context.Context, offset, limit int) ([]domain.Artist, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	raw, err := c.req.Request(ctx, daemon.ApiRequestTypeLibraryArtists, daemon.ApiRequestDataLibraryPage{
+		Offset: offset,
+		Limit:  limit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fetch library artists: %w", err)
+	}
+
+	resp, ok := raw.(*daemon.ApiLibraryArtists)
+	if !ok || resp == nil {
+		return []domain.Artist{}, nil
+	}
+
+	return mapArtists(resp.Items), nil
+}
+
+func (c *Client) GetAlbumTracks(ctx context.Context, albumURI string, offset, limit int) (domain.TrackPage, error) {
+	uri := strings.TrimSpace(albumURI)
+	if uri == "" {
+		return domain.TrackPage{}, domain.ErrInvalidURI
+	}
+	if !strings.HasPrefix(uri, "spotify:") {
+		uri = "spotify:album:" + uri
+	}
+	return c.loadContextTracks(ctx, uri, offset, limit)
+}
+
+func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (domain.TrackPage, error) {
+	uri := strings.TrimSpace(artistURI)
+	if uri == "" {
+		return domain.TrackPage{}, domain.ErrInvalidURI
+	}
+	if !strings.HasPrefix(uri, "spotify:") {
+		uri = "spotify:artist:" + uri
+	}
+	return c.loadContextTracks(ctx, uri, offset, limit)
+}
+
+func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
+	result := make(map[string]bool, len(uris))
+	unique := make([]string, 0, len(uris))
+	seen := make(map[string]struct{}, len(uris))
+
+	for _, rawURI := range uris {
+		uri := strings.TrimSpace(rawURI)
+		if !strings.HasPrefix(uri, "spotify:track:") {
+			continue
+		}
+		if _, ok := seen[uri]; ok {
+			continue
+		}
+		seen[uri] = struct{}{}
+		unique = append(unique, uri)
+	}
+
+	if len(unique) == 0 {
+		return result, nil
+	}
+
+	const batchSize = 50
+	for start := 0; start < len(unique); start += batchSize {
+		end := min(start+batchSize, len(unique))
+		batch := unique[start:end]
+
+		raw, err := c.req.Request(ctx, daemon.ApiRequestTypeGetLiked, batch)
+		if err != nil {
+			return nil, fmt.Errorf("fetch liked states: %w", err)
+		}
+
+		resp, ok := raw.(*daemon.ApiLikedStates)
+		if !ok || resp == nil {
+			continue
+		}
+		for _, item := range resp.Items {
+			result[item.Uri] = item.Liked
+		}
+	}
+
+	return result, nil
+}
+
+func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
+	trimmed := strings.TrimSpace(uri)
+	if !strings.HasPrefix(trimmed, "spotify:track:") {
+		return domain.ErrInvalidURI
+	}
+
+	_, err := c.req.Request(ctx, daemon.ApiRequestTypeSetLiked, daemon.ApiSetLiked{
+		Uris:  []string{trimmed},
+		Liked: liked,
+	})
+	if err != nil {
+		return fmt.Errorf("set liked state: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) GetConnectDevices(ctx context.Context) ([]domain.ConnectDevice, error) {
+	raw, err := c.req.Request(ctx, daemon.ApiRequestTypeConnectDevices, nil)
+	if err != nil {
+		if errors.Is(err, daemon.ErrNotFound) {
+			return []domain.ConnectDevice{}, nil
+		}
+		return nil, fmt.Errorf("fetch connect devices: %w", err)
+	}
+
+	resp, ok := raw.(*daemon.ApiConnectDevices)
+	if !ok || resp == nil {
+		return []domain.ConnectDevice{}, nil
+	}
+
+	return mapConnectDevices(resp.Devices), nil
+}
+
+func (c *Client) TransferPlayback(ctx context.Context, deviceID string) error {
+	trimmed := strings.TrimSpace(deviceID)
+	if trimmed == "" {
+		return errors.New("device id is required")
+	}
+
+	_, err := c.req.Request(ctx, daemon.ApiRequestTypeConnectTransfer, daemon.ApiConnectTransfer{
+		DeviceId: trimmed,
+	})
+	if err != nil {
+		return fmt.Errorf("transfer playback: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) loadContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error) {

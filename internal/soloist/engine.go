@@ -10,6 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +28,7 @@ type Engine struct {
 	deviceName string
 
 	mu        sync.RWMutex
+	settings  domain.AppSettings
 	cmd       *exec.Cmd
 	conn      *websocket.Conn
 	writeMu   sync.Mutex
@@ -35,24 +39,62 @@ type Engine struct {
 	auth  domain.AuthStatus
 }
 
+const jamContextPrefix = "spotify:list:jam-list:"
+
+var (
+	soloistExpiryPattern    = regexp.MustCompile(`(?i)expir\w*[:\s]+(\d{4}-\d{2}-\d{2})`)
+	soloistBuildDatePattern = regexp.MustCompile(`\((\d{8})\)`)
+)
+
 var _ domain.PlayerEngine = (*Engine)(nil)
 
 func NewEngine(log *slog.Logger, bus domain.EventBus, deviceName string) *Engine {
+	defaults := domain.DefaultAppSettings()
 	return &Engine{
 		log:        log,
 		bus:        bus,
 		deviceName: deviceName,
+		settings:   defaults,
 		state: domain.PlayerState{
 			Status:     domain.StatusStopped,
-			Volume:     50,
+			Volume:     defaults.InitialVolume,
 			Repeat:     domain.RepeatOff,
 			DeviceName: deviceName,
 		},
 	}
 }
 
+func (e *Engine) Configure(settings domain.AppSettings) {
+	e.mu.Lock()
+	e.settings = normalizeSoloistSettings(settings)
+	e.mu.Unlock()
+}
+
+func (e *Engine) IsRunning() bool {
+	e.mu.RLock()
+	running := e.conn != nil
+	e.mu.RUnlock()
+	return running
+}
+
+func (e *Engine) Restart(ctx context.Context, settings domain.AppSettings) error {
+	normalized := normalizeSoloistSettings(settings)
+	if _, err := findSoloistBinary(normalized.SoloistPath); err != nil {
+		return err
+	}
+	if err := e.Close(); err != nil {
+		return err
+	}
+	e.Configure(normalized)
+	return e.Start(ctx)
+}
+
 func (e *Engine) Start(ctx context.Context) error {
-	binPath, err := findSoloistBinary()
+	e.mu.RLock()
+	settings := e.settings
+	e.mu.RUnlock()
+
+	binPath, err := findSoloistBinary(settings.SoloistPath)
 	if err != nil {
 		return err
 	}
@@ -63,12 +105,9 @@ func (e *Engine) Start(ctx context.Context) error {
 	}
 	wsAddr := fmt.Sprintf("127.0.0.1:%d", port)
 
+	args := buildSoloistArgs(e.deviceName, wsAddr, settings)
 	runCtx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(runCtx, binPath,
-		"--device-name", e.deviceName,
-		"--integrator-name", "SpotyGo",
-		"--ws", wsAddr,
-	)
+	cmd := exec.CommandContext(runCtx, binPath, args...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
@@ -81,7 +120,7 @@ func (e *Engine) Start(ctx context.Context) error {
 	if err != nil {
 		cancel()
 		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
+		_ = cmd.Wait()
 		return fmt.Errorf("connect soloist websocket: %w", err)
 	}
 	conn.SetReadLimit(1 << 20)
@@ -99,6 +138,40 @@ func (e *Engine) Start(ctx context.Context) error {
 
 	e.log.Info("soloist audio engine started", "ws", wsAddr, "bin", binPath)
 	return nil
+}
+
+func (e *Engine) Info() domain.SoloistInfo {
+	e.mu.RLock()
+	customPath := e.settings.SoloistPath
+	e.mu.RUnlock()
+
+	devices := listCoreAudioOutputDevices()
+	binPath, err := findSoloistBinary(customPath)
+	if err != nil {
+		return domain.SoloistInfo{
+			Found:         false,
+			ExpiresInDays: -1,
+			AudioDevices:  devices,
+		}
+	}
+
+	versionCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	out, err := exec.CommandContext(versionCtx, binPath, "--version").CombinedOutput()
+	version := strings.TrimSpace(string(out))
+	expiresInDays := -1
+	if err == nil {
+		expiresInDays = parseSoloistExpiry(version)
+	}
+
+	return domain.SoloistInfo{
+		Found:         true,
+		Path:          binPath,
+		Version:       version,
+		ExpiresInDays: expiresInDays,
+		AudioDevices:  devices,
+	}
 }
 
 func (e *Engine) readLoop(ctx context.Context, conn *websocket.Conn, done chan struct{}) {
@@ -158,6 +231,7 @@ func (e *Engine) handleMessage(raw []byte) {
 			e.state.DurationMs = 0
 		}
 		e.state.ContextURI = msg.Context.URI
+		e.state.IsJam = strings.HasPrefix(e.state.ContextURI, jamContextPrefix)
 		e.state.PositionMs = msg.Position.PositionMs
 		e.state.UpdatedAtMs = msg.Position.TimestampMs
 		if e.state.UpdatedAtMs == 0 {
@@ -198,6 +272,19 @@ func (e *Engine) handleMessage(raw []byte) {
 		if track.DurationMs > 0 {
 			e.state.DurationMs = track.DurationMs
 		}
+		snap := e.state
+		e.mu.Unlock()
+		e.emitState(snap)
+
+	case "queue_changed":
+		var msg wsQueueChanged
+		if json.Unmarshal(raw, &msg) != nil {
+			return
+		}
+		queue := mapQueueItems(msg.Upcoming)
+		e.mu.Lock()
+		e.state.Queue = queue
+		e.state.IsJam = strings.HasPrefix(e.state.ContextURI, jamContextPrefix)
 		snap := e.state
 		e.mu.Unlock()
 		e.emitState(snap)
@@ -398,12 +485,24 @@ func (e *Engine) Close() error {
 	if conn != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "shutdown")
 	}
+	if cmd != nil && cmd.Process != nil {
+		waitCh := make(chan struct{})
+		go func() {
+			defer close(waitCh)
+			_ = cmd.Wait()
+		}()
+		_ = cmd.Process.Signal(os.Interrupt)
+		select {
+		case <-waitCh:
+		case <-time.After(1500 * time.Millisecond):
+			if cancel != nil {
+				cancel()
+			}
+			<-waitCh
+		}
+	}
 	if cancel != nil {
 		cancel()
-	}
-	if cmd != nil && cmd.Process != nil {
-		_ = cmd.Process.Signal(os.Interrupt)
-		_, _ = cmd.Process.Wait()
 	}
 	if done != nil {
 		<-done
@@ -417,9 +516,52 @@ func (e *Engine) emitState(state domain.PlayerState) {
 	}
 }
 
-func findSoloistBinary() (string, error) {
-	if envBin := os.Getenv("SPOTYGO_SOLOIST_BIN"); envBin != "" {
-		if _, err := os.Stat(envBin); err == nil {
+func normalizeSoloistSettings(s domain.AppSettings) domain.AppSettings {
+	s.AudioDevice = strings.TrimSpace(s.AudioDevice)
+	s.SoloistPath = strings.TrimSpace(s.SoloistPath)
+	switch strings.ToLower(strings.TrimSpace(s.VolumeNormalization)) {
+	case "off", "quiet", "normal", "loud", "auto":
+		s.VolumeNormalization = strings.ToLower(strings.TrimSpace(s.VolumeNormalization))
+	default:
+		s.VolumeNormalization = "auto"
+	}
+	if s.InitialVolume < 0 {
+		s.InitialVolume = 0
+	}
+	if s.InitialVolume > 100 {
+		s.InitialVolume = 100
+	}
+	return s
+}
+
+func buildSoloistArgs(deviceName, wsAddr string, settings domain.AppSettings) []string {
+	args := []string{
+		"--device-name", deviceName,
+		"--integrator-name", "SpotyGo",
+		"--ws", wsAddr,
+		"--initial-volume", strconv.Itoa(settings.InitialVolume),
+	}
+	if settings.AudioDevice != "" {
+		args = append(args, "--audio-device", settings.AudioDevice)
+	}
+	if settings.ExclusiveAudio {
+		args = append(args, "--exclusive")
+	}
+	if settings.VolumeNormalization != "" {
+		args = append(args, "--volume-normalization", settings.VolumeNormalization)
+	}
+	return args
+}
+
+func findSoloistBinary(customPath string) (string, error) {
+	if trimmed := strings.TrimSpace(customPath); trimmed != "" {
+		if isRegularFile(trimmed) {
+			return trimmed, nil
+		}
+		return "", fmt.Errorf("configured soloist binary not found: %s", trimmed)
+	}
+	if envBin := strings.TrimSpace(os.Getenv("SPOTYGO_SOLOIST_BIN")); envBin != "" {
+		if isRegularFile(envBin) {
 			return envBin, nil
 		}
 	}
@@ -433,11 +575,80 @@ func findSoloistBinary() (string, error) {
 		"./soloist",
 	}
 	for _, c := range candidates {
-		if _, err := os.Stat(c); err == nil {
+		if isRegularFile(c) {
 			return c, nil
 		}
 	}
 	return "", errors.New("soloist binary not found (put it in ~/.local/bin/soloist or set SPOTYGO_SOLOIST_BIN)")
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func parseSoloistExpiry(version string) int {
+	if match := soloistExpiryPattern.FindStringSubmatch(version); len(match) == 2 {
+		if exp, err := time.Parse("2006-01-02", match[1]); err == nil {
+			days := int(time.Until(exp).Hours() / 24)
+			if days < 0 {
+				return 0
+			}
+			return days
+		}
+	}
+	if match := soloistBuildDatePattern.FindStringSubmatch(version); len(match) == 2 {
+		if built, err := time.Parse("20060102", match[1]); err == nil {
+			exp := built.AddDate(0, 0, 90)
+			days := int(time.Until(exp).Hours() / 24)
+			if days < 0 {
+				return 0
+			}
+			return days
+		}
+	}
+	return -1
+}
+
+type spAudioReport struct {
+	SPAudioDataType []struct {
+		Items []struct {
+			Name   string `json:"_name"`
+			Output int    `json:"coreaudio_device_output"`
+		} `json:"_items"`
+	} `json:"SPAudioDataType"`
+}
+
+func listCoreAudioOutputDevices() []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "system_profiler", "SPAudioDataType", "-json").Output()
+	if err != nil {
+		return []string{}
+	}
+
+	var report spAudioReport
+	if err := json.Unmarshal(out, &report); err != nil {
+		return []string{}
+	}
+
+	seen := make(map[string]struct{})
+	devices := make([]string, 0)
+	for _, section := range report.SPAudioDataType {
+		for _, item := range section.Items {
+			name := strings.TrimSpace(item.Name)
+			if item.Output <= 0 || name == "" {
+				continue
+			}
+			if _, exists := seen[name]; exists {
+				continue
+			}
+			seen[name] = struct{}{}
+			devices = append(devices, name)
+		}
+	}
+	return devices
 }
 
 func findFreePort() (int, error) {

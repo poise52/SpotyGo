@@ -2,62 +2,89 @@ package service
 
 import (
 	"context"
+	"sync"
 
 	"spotygo/internal/domain"
 )
 
 type PlayerService struct {
-	engine domain.PlayerEngine
+	mu      sync.RWMutex
+	engine  domain.PlayerEngine
+	library domain.LibraryProvider
 }
 
-func NewPlayerService(engine domain.PlayerEngine) *PlayerService {
-	return &PlayerService{engine: engine}
+func NewPlayerService(engine domain.PlayerEngine, library domain.LibraryProvider) *PlayerService {
+	return &PlayerService{
+		engine:  engine,
+		library: library,
+	}
+}
+
+//wails:ignore
+func (s *PlayerService) SetEngine(engine domain.PlayerEngine) {
+	s.mu.Lock()
+	s.engine = engine
+	s.mu.Unlock()
+}
+
+func (s *PlayerService) currentEngine() domain.PlayerEngine {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.engine
 }
 
 func (s *PlayerService) GetState() domain.PlayerState {
-	return s.engine.State()
+	return s.currentEngine().State()
 }
 
 func (s *PlayerService) Play(ctx context.Context, uri string, contextURI string) error {
-	return s.engine.Play(ctx, uri, contextURI)
+	return s.currentEngine().Play(ctx, uri, contextURI)
 }
 
 func (s *PlayerService) Resume(ctx context.Context) error {
-	return s.engine.Resume(ctx)
+	return s.currentEngine().Resume(ctx)
 }
 
 func (s *PlayerService) Pause(ctx context.Context) error {
-	return s.engine.Pause(ctx)
+	return s.currentEngine().Pause(ctx)
 }
 
 func (s *PlayerService) TogglePlay(ctx context.Context) error {
-	return s.engine.TogglePlay(ctx)
+	return s.currentEngine().TogglePlay(ctx)
 }
 
 func (s *PlayerService) Next(ctx context.Context) error {
-	return s.engine.Next(ctx)
+	return s.currentEngine().Next(ctx)
 }
 
 func (s *PlayerService) Prev(ctx context.Context) error {
-	return s.engine.Prev(ctx)
+	return s.currentEngine().Prev(ctx)
 }
 
 func (s *PlayerService) Seek(ctx context.Context, positionMs int64) error {
-	return s.engine.Seek(ctx, positionMs)
+	return s.currentEngine().Seek(ctx, positionMs)
 }
 
 func (s *PlayerService) SetVolume(ctx context.Context, volume int) error {
-	return s.engine.SetVolume(ctx, volume)
+	return s.currentEngine().SetVolume(ctx, volume)
 }
 
 func (s *PlayerService) SetShuffle(ctx context.Context, enabled bool) error {
-	return s.engine.SetShuffle(ctx, enabled)
+	return s.currentEngine().SetShuffle(ctx, enabled)
 }
 
 func (s *PlayerService) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
-	return s.engine.SetRepeat(ctx, mode)
+	return s.currentEngine().SetRepeat(ctx, mode)
 }
 
 func (s *PlayerService) AddToQueue(ctx context.Context, trackURI string) error {
-	return s.engine.AddToQueue(ctx, trackURI)
+	return s.currentEngine().AddToQueue(ctx, trackURI)
+}
+
+func (s *PlayerService) GetConnectDevices(ctx context.Context) ([]domain.ConnectDevice, error) {
+	return s.library.GetConnectDevices(ctx)
+}
+
+func (s *PlayerService) TransferPlayback(ctx context.Context, deviceID string) error {
+	return s.library.TransferPlayback(ctx, deviceID)
 }

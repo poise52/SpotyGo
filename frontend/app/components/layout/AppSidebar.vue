@@ -1,10 +1,58 @@
 <script setup lang="ts">
-import { Heart, ListMusic, Music2 } from '@lucide/vue'
+import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
 import { ScrollArea } from '~/components/ui/scroll-area'
 import { Separator } from '~/components/ui/separator'
 import { Skeleton } from '~/components/ui/skeleton'
+import type { SidebarFilter } from '~/stores/library'
+import { formatArtists } from '~/utils/format'
 
 const libraryStore = useLibraryStore()
+
+const filterTabs: Array<{ id: SidebarFilter, label: string }> = [
+  { id: 'all', label: 'Все' },
+  { id: 'playlists', label: 'Плейлисты' },
+  { id: 'albums', label: 'Альбомы' },
+  { id: 'artists', label: 'Артисты' },
+]
+
+const showLiked = computed(() =>
+  libraryStore.sidebarFilter === 'all' || libraryStore.sidebarFilter === 'playlists',
+)
+const showPlaylists = computed(() =>
+  libraryStore.sidebarFilter === 'all' || libraryStore.sidebarFilter === 'playlists',
+)
+const showAlbums = computed(() =>
+  libraryStore.sidebarFilter === 'all' || libraryStore.sidebarFilter === 'albums',
+)
+const showArtists = computed(() =>
+  libraryStore.sidebarFilter === 'all' || libraryStore.sidebarFilter === 'artists',
+)
+
+const visibleCount = computed(() => {
+  if (libraryStore.sidebarFilter === 'playlists') return libraryStore.playlists.length
+  if (libraryStore.sidebarFilter === 'albums') return libraryStore.albums.length
+  if (libraryStore.sidebarFilter === 'artists') return libraryStore.artists.length
+  return libraryStore.playlists.length + libraryStore.albums.length + libraryStore.artists.length
+})
+
+const isEmptyVisible = computed(() => {
+  if (libraryStore.loadingLibrary) return false
+  if (libraryStore.sidebarFilter === 'playlists') return libraryStore.playlists.length === 0
+  if (libraryStore.sidebarFilter === 'albums') return libraryStore.albums.length === 0
+  if (libraryStore.sidebarFilter === 'artists') return libraryStore.artists.length === 0
+  return (
+    libraryStore.playlists.length === 0
+    && libraryStore.albums.length === 0
+    && libraryStore.artists.length === 0
+  )
+})
+
+const emptyLabel = computed(() => {
+  if (libraryStore.sidebarFilter === 'playlists') return 'Плейлисты не найдены'
+  if (libraryStore.sidebarFilter === 'albums') return 'Альбомы не найдены'
+  if (libraryStore.sidebarFilter === 'artists') return 'Артисты не найдены'
+  return 'Медиатека пуста'
+})
 </script>
 
 <template>
@@ -17,41 +65,62 @@ const libraryStore = useLibraryStore()
         </h2>
       </div>
       <span
-        v-if="!libraryStore.loadingPlaylists && libraryStore.playlists.length > 0"
+        v-if="!libraryStore.loadingLibrary && visibleCount > 0"
         class="text-xs text-muted-foreground tabular-nums"
       >
-        {{ libraryStore.playlists.length }}
+        {{ visibleCount }}
       </span>
+    </div>
+
+    <div class="px-3 pb-2.5 flex flex-wrap gap-1.5 shrink-0" role="tablist" aria-label="Фильтр медиатеки">
+      <button
+        v-for="tab in filterTabs"
+        :key="tab.id"
+        type="button"
+        role="tab"
+        :aria-selected="libraryStore.sidebarFilter === tab.id"
+        :class="[
+          'h-7 px-2.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+          libraryStore.sidebarFilter === tab.id
+            ? 'bg-foreground text-background'
+            : 'bg-secondary text-foreground hover:bg-accent',
+        ]"
+        @click="libraryStore.sidebarFilter = tab.id"
+      >
+        {{ tab.label }}
+      </button>
     </div>
 
     <ScrollArea class="flex-1 min-h-0 px-2 pb-2">
       <div class="flex flex-col gap-0.5 pr-1">
-        <button
-          type="button"
-          :class="[
-            'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-            libraryStore.activeView === 'liked'
-              ? 'bg-accent text-foreground'
-              : 'hover:bg-accent/60 text-foreground',
-          ]"
-          @click="libraryStore.openLiked()"
-        >
-          <div class="size-11 rounded bg-primary/15 text-primary flex items-center justify-center shrink-0">
-            <Heart class="size-5 fill-current" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-medium truncate">
-              Любимые треки
-            </p>
-            <p class="text-xs text-muted-foreground truncate">
-              Коллекция
-            </p>
-          </div>
-        </button>
+        <template v-if="showLiked">
+          <button
+            type="button"
+            :class="[
+              'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+              libraryStore.activeView === 'liked'
+                ? 'bg-accent text-foreground'
+                : 'hover:bg-accent/60 text-foreground',
+            ]"
+            @click="libraryStore.openLiked()"
+          >
+            <div class="size-11 rounded bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <Heart class="size-5 fill-current" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium truncate">
+                Любимые треки
+              </p>
+              <p class="text-xs text-muted-foreground truncate">
+                Коллекция
+              </p>
+            </div>
+          </button>
 
-        <Separator class="my-2 opacity-60" />
+          <Separator class="my-2 opacity-60" />
+        </template>
 
-        <template v-if="libraryStore.loadingPlaylists">
+        <template v-if="libraryStore.loadingLibrary">
           <div
             v-for="idx in 7"
             :key="idx"
@@ -66,47 +135,128 @@ const libraryStore = useLibraryStore()
         </template>
 
         <template v-else>
-          <button
-            v-for="playlist in libraryStore.playlists"
-            :key="playlist.id"
-            type="button"
-            :class="[
-              'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-              libraryStore.activeView === 'playlist' && libraryStore.activePlaylist?.id === playlist.id
-                ? 'bg-accent text-foreground'
-                : 'hover:bg-accent/60 text-foreground',
-            ]"
-            @click="libraryStore.openPlaylist(playlist)"
-          >
-            <img
-              v-if="playlist.imageUrl"
-              :src="playlist.imageUrl"
-              :alt="playlist.name"
-              class="size-11 rounded object-cover shrink-0 bg-secondary"
-              loading="lazy"
+          <template v-if="showPlaylists">
+            <button
+              v-for="playlist in libraryStore.playlists"
+              :key="`pl-${playlist.uri}`"
+              type="button"
+              :class="[
+                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                libraryStore.activeView === 'playlist' && libraryStore.activePlaylist?.uri === playlist.uri
+                  ? 'bg-accent text-foreground'
+                  : 'hover:bg-accent/60 text-foreground',
+              ]"
+              @click="libraryStore.openPlaylist(playlist)"
             >
-            <div
-              v-else
-              class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-            >
-              <Music2 class="size-5" />
-            </div>
+              <img
+                v-if="playlist.imageUrl"
+                :src="playlist.imageUrl"
+                :alt="playlist.name"
+                class="size-11 rounded object-cover shrink-0 bg-secondary"
+                loading="lazy"
+                decoding="async"
+              >
+              <div
+                v-else
+                class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+              >
+                <Music2 class="size-5" />
+              </div>
 
-            <div class="min-w-0 flex-1">
-              <p class="text-sm font-medium truncate">
-                {{ playlist.name }}
-              </p>
-              <p class="text-xs text-muted-foreground truncate tabular-nums">
-                Плейлист · {{ playlist.trackCount }} треков
-              </p>
-            </div>
-          </button>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium truncate">
+                  {{ playlist.name }}
+                </p>
+                <p class="text-xs text-muted-foreground truncate tabular-nums">
+                  Плейлист · {{ playlist.trackCount }} треков
+                </p>
+              </div>
+            </button>
+          </template>
+
+          <template v-if="showAlbums">
+            <button
+              v-for="album in libraryStore.albums"
+              :key="`al-${album.uri}`"
+              type="button"
+              :class="[
+                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                libraryStore.activeView === 'album' && libraryStore.activeAlbum?.uri === album.uri
+                  ? 'bg-accent text-foreground'
+                  : 'hover:bg-accent/60 text-foreground',
+              ]"
+              @click="libraryStore.openAlbum(album)"
+            >
+              <img
+                v-if="album.imageUrl"
+                :src="album.imageUrl"
+                :alt="album.name"
+                class="size-11 rounded object-cover shrink-0 bg-secondary"
+                loading="lazy"
+                decoding="async"
+              >
+              <div
+                v-else
+                class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+              >
+                <Disc3 class="size-5" />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium truncate">
+                  {{ album.name }}
+                </p>
+                <p class="text-xs text-muted-foreground truncate tabular-nums">
+                  Альбом · {{ formatArtists(album.artists) }}
+                </p>
+              </div>
+            </button>
+          </template>
+
+          <template v-if="showArtists">
+            <button
+              v-for="artist in libraryStore.artists"
+              :key="`ar-${artist.uri}`"
+              type="button"
+              :class="[
+                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                libraryStore.activeView === 'artist' && libraryStore.activeArtist?.uri === artist.uri
+                  ? 'bg-accent text-foreground'
+                  : 'hover:bg-accent/60 text-foreground',
+              ]"
+              @click="libraryStore.openArtist(artist)"
+            >
+              <img
+                v-if="artist.imageUrl"
+                :src="artist.imageUrl"
+                :alt="artist.name"
+                class="size-11 rounded-full object-cover shrink-0 bg-secondary"
+                loading="lazy"
+                decoding="async"
+              >
+              <div
+                v-else
+                class="size-11 rounded-full bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+              >
+                <UserRound class="size-5" />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium truncate">
+                  {{ artist.name }}
+                </p>
+                <p class="text-xs text-muted-foreground truncate">
+                  Исполнитель
+                </p>
+              </div>
+            </button>
+          </template>
 
           <p
-            v-if="libraryStore.playlists.length === 0"
+            v-if="isEmptyVisible"
             class="px-2 py-6 text-center text-xs text-muted-foreground"
           >
-            Плейлисты не найдены
+            {{ emptyLabel }}
           </p>
         </template>
       </div>

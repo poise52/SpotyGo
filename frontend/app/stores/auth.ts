@@ -10,6 +10,12 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false)
 
   const isAuthenticated = computed(() => status.value.authenticated)
+  const displayName = computed(() => {
+    const raw = status.value.displayName?.trim() || status.value.username?.trim() || ''
+    if (!raw) return 'Spotify'
+    if (/^[a-z0-9]{22,}$/i.test(raw) && !/\s/.test(raw)) return 'Spotify'
+    return raw
+  })
 
   async function init() {
     try {
@@ -25,7 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (next.authenticated) {
       authCode.value = null
       if (!wasAuth) {
-        toast.success(`Вход выполнен: ${next.username || 'Spotify'}`)
+        toast.success(`Вход выполнен: ${displayName.value}`)
       }
     }
   }
@@ -84,6 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
     authCode,
     loading,
     isAuthenticated,
+    displayName,
     init,
     setStatus,
     setAuthCode,

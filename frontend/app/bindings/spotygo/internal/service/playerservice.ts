@@ -13,9 +13,15 @@ export function AddToQueue(trackURI: string): $CancellablePromise<void> {
     return $Call.ByID(1113630931, trackURI);
 }
 
+export function GetConnectDevices(): $CancellablePromise<domain$0.ConnectDevice[]> {
+    return $Call.ByID(2411919155).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function GetState(): $CancellablePromise<domain$0.PlayerState> {
     return $Call.ByID(2442329583).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
 }
 
@@ -59,5 +65,11 @@ export function TogglePlay(): $CancellablePromise<void> {
     return $Call.ByID(2949823784);
 }
 
+export function TransferPlayback(deviceID: string): $CancellablePromise<void> {
+    return $Call.ByID(3419716300, deviceID);
+}
+
 // Private type creation functions
-const $$createType0 = domain$0.PlayerState.createFrom;
+const $$createType0 = domain$0.ConnectDevice.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = domain$0.PlayerState.createFrom;

@@ -41,6 +41,51 @@ export class Album {
     }
 }
 
+export class AppSettings {
+    "audioDevice": string;
+    "exclusiveAudio": boolean;
+    "volumeNormalization": string;
+    "initialVolume": number;
+    "soloistPath": string;
+    "imageSize": string;
+    "audioBackend": string;
+
+    /** Creates a new AppSettings instance. */
+    constructor($$source: Partial<AppSettings> = {}) {
+        if (!("audioDevice" in $$source)) {
+            this["audioDevice"] = "";
+        }
+        if (!("exclusiveAudio" in $$source)) {
+            this["exclusiveAudio"] = false;
+        }
+        if (!("volumeNormalization" in $$source)) {
+            this["volumeNormalization"] = "";
+        }
+        if (!("initialVolume" in $$source)) {
+            this["initialVolume"] = 0;
+        }
+        if (!("soloistPath" in $$source)) {
+            this["soloistPath"] = "";
+        }
+        if (!("imageSize" in $$source)) {
+            this["imageSize"] = "";
+        }
+        if (!("audioBackend" in $$source)) {
+            this["audioBackend"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AppSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AppSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AppSettings($$parsedSource as Partial<AppSettings>);
+    }
+}
+
 export class Artist {
     "id": string;
     "uri": string;
@@ -98,6 +143,43 @@ export class AuthStatus {
     }
 }
 
+export class ConnectDevice {
+    "id": string;
+    "name": string;
+    "type": string;
+    "isActive": boolean;
+    "volume": number;
+
+    /** Creates a new ConnectDevice instance. */
+    constructor($$source: Partial<ConnectDevice> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("isActive" in $$source)) {
+            this["isActive"] = false;
+        }
+        if (!("volume" in $$source)) {
+            this["volume"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ConnectDevice instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ConnectDevice {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ConnectDevice($$parsedSource as Partial<ConnectDevice>);
+    }
+}
+
 export enum PlaybackStatus {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -113,7 +195,9 @@ export enum PlaybackStatus {
 export class PlayerState {
     "status": PlaybackStatus;
     "track"?: Track | null;
+    "queue"?: Track[];
     "contextUri"?: string;
+    "isJam": boolean;
     "positionMs": number;
     "durationMs": number;
     "updatedAtMs": number;
@@ -126,6 +210,9 @@ export class PlayerState {
     constructor($$source: Partial<PlayerState> = {}) {
         if (!("status" in $$source)) {
             this["status"] = PlaybackStatus.$zero;
+        }
+        if (!("isJam" in $$source)) {
+            this["isJam"] = false;
         }
         if (!("positionMs" in $$source)) {
             this["positionMs"] = 0;
@@ -157,9 +244,13 @@ export class PlayerState {
      */
     static createFrom($$source: any = {}): PlayerState {
         const $$createField1_0 = $$createType3;
+        const $$createField2_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("track" in $$parsedSource) {
             $$parsedSource["track"] = $$createField1_0($$parsedSource["track"]);
+        }
+        if ("queue" in $$parsedSource) {
+            $$parsedSource["queue"] = $$createField2_0($$parsedSource["queue"]);
         }
         return new PlayerState($$parsedSource as Partial<PlayerState>);
     }
@@ -250,6 +341,47 @@ export class SearchResult {
             $$parsedSource["artists"] = $$createField2_0($$parsedSource["artists"]);
         }
         return new SearchResult($$parsedSource as Partial<SearchResult>);
+    }
+}
+
+export class SoloistInfo {
+    "found": boolean;
+    "path": string;
+    "version": string;
+    "expiresInDays": number;
+    "audioDevices": string[];
+
+    /** Creates a new SoloistInfo instance. */
+    constructor($$source: Partial<SoloistInfo> = {}) {
+        if (!("found" in $$source)) {
+            this["found"] = false;
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("expiresInDays" in $$source)) {
+            this["expiresInDays"] = 0;
+        }
+        if (!("audioDevices" in $$source)) {
+            this["audioDevices"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SoloistInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SoloistInfo {
+        const $$createField4_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("audioDevices" in $$parsedSource) {
+            $$parsedSource["audioDevices"] = $$createField4_0($$parsedSource["audioDevices"]);
+        }
+        return new SoloistInfo($$parsedSource as Partial<SoloistInfo>);
     }
 }
 
@@ -351,3 +483,4 @@ const $$createType3 = $Create.Nullable($$createType2);
 const $$createType4 = $Create.Array($$createType2);
 const $$createType5 = Album.createFrom;
 const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Array($Create.Any);
