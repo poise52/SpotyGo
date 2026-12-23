@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
-import type { Album, Artist, Playlist, SearchResult, TrackPage } from '~/bindings/spotygo/internal/domain/models'
+import { type Album, type Artist, type Playlist, SearchResult, type TrackPage } from '~/bindings/spotygo/internal/domain/models'
+import { useFeaturedPlaylists } from '~/composables/library/useFeaturedPlaylists'
 import { useLikes } from '~/composables/library/useLikes'
 import { useSavedLibrary } from '~/composables/library/useSavedLibrary'
 import { useTrackPager } from '~/composables/library/useTrackPager'
 import { type HistoryEntry, type LibraryView, useViewHistory } from '~/composables/library/useViewHistory'
 import type { MessageKey } from '~/locales/en'
+import { playlistUriFromLink } from '~/utils/spotifyLink'
 
 export type SidebarFilter = 'all' | 'playlists' | 'albums' | 'artists'
 
@@ -34,6 +36,7 @@ export const useLibraryStore = defineStore('library', () => {
   let viewSeq = 0
 
   const saved = useSavedLibrary()
+  const featured = useFeaturedPlaylists()
   const likes = useLikes()
   const pager = useTrackPager((page) => {
     if (activeView.value === 'liked') likes.markLiked(page)
@@ -89,7 +92,6 @@ export const useLibraryStore = defineStore('library', () => {
       }
       playlistRestricted.value = true
       pager.totalTracks.value = playlist.trackCount
-      toast.info(t('toast.playlistRestricted'))
     }
   }
 
@@ -152,7 +154,11 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
-  function search(query: string, limit = 8): Promise<SearchResult> {
+  async function search(query: string, limit = 8): Promise<SearchResult> {
+    const linkedPlaylist = playlistUriFromLink(query)
+    if (linkedPlaylist) {
+      return new SearchResult({ playlists: [await LibraryService.GetPlaylist(linkedPlaylist)] })
+    }
     return LibraryService.Search(query, limit)
   }
 
@@ -199,6 +205,7 @@ export const useLibraryStore = defineStore('library', () => {
     loadingArtists: saved.loadingArtists,
     loadingLibrary: saved.loadingLibrary,
     loadLibrary: saved.loadLibrary,
+    ...featured,
     history: views.history,
     canGoBack: views.canGoBack,
     canGoForward: views.canGoForward,

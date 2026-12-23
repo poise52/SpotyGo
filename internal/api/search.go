@@ -20,14 +20,18 @@ type searchAPIResp struct {
 	Artists struct {
 		Items []spArtist `json:"items"`
 	} `json:"artists"`
+	Playlists struct {
+		Items []*spPlaylist `json:"items"`
+	} `json:"playlists"`
 }
 
 func (c *Client) Search(ctx context.Context, query string, limit int) (domain.SearchResult, error) {
 	query = strings.TrimSpace(query)
 	empty := domain.SearchResult{
-		Tracks:  []domain.Track{},
-		Albums:  []domain.Album{},
-		Artists: []domain.Artist{},
+		Tracks:    []domain.Track{},
+		Albums:    []domain.Album{},
+		Artists:   []domain.Artist{},
+		Playlists: []domain.Playlist{},
 	}
 	if query == "" {
 		return empty, nil
@@ -38,7 +42,7 @@ func (c *Client) Search(ctx context.Context, query string, limit int) (domain.Se
 	}
 
 	var resp searchAPIResp
-	endpoint := fmt.Sprintf("/search?q=%s&type=track,album,artist&limit=%d", url.QueryEscape(query), limit)
+	endpoint := fmt.Sprintf("/search?q=%s&type=track,album,artist,playlist&limit=%d", url.QueryEscape(query), limit)
 	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
 		return empty, err
 	}
@@ -59,9 +63,18 @@ func (c *Client) Search(ctx context.Context, query string, limit int) (domain.Se
 
 	artists := mapWebArtists(resp.Artists.Items, imgSize)
 
+	meID := c.auth.AuthStatus().Username
+	playlists := make([]domain.Playlist, 0, len(resp.Playlists.Items))
+	for _, p := range resp.Playlists.Items {
+		if p != nil {
+			playlists = append(playlists, mapWebPlaylist(*p, meID, imgSize))
+		}
+	}
+
 	return domain.SearchResult{
-		Tracks:  tracks,
-		Albums:  albums,
-		Artists: artists,
+		Tracks:    tracks,
+		Albums:    albums,
+		Artists:   artists,
+		Playlists: playlists,
 	}, nil
 }

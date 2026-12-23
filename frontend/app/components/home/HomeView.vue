@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AudioLines, Disc3, Heart, Music2, Pause, Play, UserRound } from '@lucide/vue'
+import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Playlist, Track } from '~/bindings/spotygo/internal/domain/models'
@@ -8,7 +9,7 @@ import { formatArtists } from '~/utils/format'
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const settingsStore = useSettingsStore()
-const { t, formatTrackCount } = useI18n()
+const { t } = useI18n()
 
 type QuickTile =
   | { key: string, kind: 'liked', title: string, imageUrl: string }
@@ -252,47 +253,17 @@ function isLiked(uri: string): boolean {
           </h2>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-            <div
-              v-for="playlist in shelfPlaylists"
-              :key="playlist.uri"
-              role="button"
-              tabindex="0"
-              class="group rounded-lg bg-secondary/45 hover:bg-secondary p-3 flex flex-col gap-3 transition-colors cursor-pointer"
-              @click="libraryStore.openPlaylist(playlist)"
-              @keydown.enter.prevent="libraryStore.openPlaylist(playlist)"
-            >
-              <div class="relative aspect-square w-full rounded-md overflow-hidden bg-accent">
-                <img
-                  v-if="playlist.imageUrl"
-                  :src="playlist.imageUrl"
-                  :alt="playlist.name"
-                  class="size-full object-cover"
-                  loading="lazy"
-                  decoding="async"
-                >
-                <div v-else class="size-full flex items-center justify-center text-muted-foreground">
-                  <Music2 class="size-9" />
-                </div>
+            <PlaylistCard v-for="playlist in shelfPlaylists" :key="playlist.uri" :playlist="playlist" />
+          </div>
+        </section>
 
-                <button
-                  type="button"
-                  :aria-label="t('common.playPlaylist')"
-                  class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.playContext(playlist.uri)"
-                >
-                  <Play class="size-4 fill-current ml-0.5" />
-                </button>
-              </div>
+        <section v-if="libraryStore.featuredPlaylists.length > 0" class="defer-shelf flex flex-col gap-3">
+          <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
+            {{ t('home.featured') }}
+          </h2>
 
-              <div class="min-w-0">
-                <p class="text-sm font-medium text-foreground truncate">
-                  {{ playlist.name }}
-                </p>
-                <p class="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
-                  {{ formatTrackCount(playlist.trackCount) }}
-                </p>
-              </div>
-            </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+            <PlaylistCard v-for="playlist in libraryStore.featuredPlaylists" :key="playlist.uri" :playlist="playlist" />
           </div>
         </section>
 

@@ -37,6 +37,12 @@ export function GetArtistTracks(artistURI: string, offset: number, limit: number
     });
 }
 
+export function GetFeaturedPlaylists(): $CancellablePromise<domain$0.Playlist[]> {
+    return $Call.ByID(718070669).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function GetLibraryAlbums(offset: number, limit: number): $CancellablePromise<domain$0.Album[]> {
     return $Call.ByID(2773245159, offset, limit).then(($result: any) => {
         return $$createType3($result);
@@ -45,19 +51,25 @@ export function GetLibraryAlbums(offset: number, limit: number): $CancellablePro
 
 export function GetLibraryArtists(offset: number, limit: number): $CancellablePromise<domain$0.Artist[]> {
     return $Call.ByID(3134627321, offset, limit).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
 export function GetLikedStates(uris: string[]): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(741066771, uris).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
 export function GetLikedTracks(offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
     return $Call.ByID(201721489, offset, limit).then(($result: any) => {
         return $$createType0($result);
+    });
+}
+
+export function GetPlaylist(playlistURI: string): $CancellablePromise<domain$0.Playlist> {
+    return $Call.ByID(3635340066, playlistURI).then(($result: any) => {
+        return $$createType4($result);
     });
 }
 
@@ -69,7 +81,7 @@ export function GetPlaylistTracks(playlistID: string, offset: number, limit: num
 
 export function GetPlaylists(offset: number, limit: number): $CancellablePromise<domain$0.Playlist[]> {
     return $Call.ByID(1817172099, offset, limit).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType5($result);
     });
 }
 
@@ -98,10 +110,10 @@ const $$createType0 = domain$0.TrackPage.createFrom;
 const $$createType1 = domain$0.Artist.createFrom;
 const $$createType2 = domain$0.Album.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($$createType1);
-const $$createType5 = $Create.Map($Create.Any, $Create.Any);
-const $$createType6 = domain$0.Playlist.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType4 = domain$0.Playlist.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $Create.Array($$createType1);
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
 const $$createType8 = domain$0.Track.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = domain$0.SearchResult.createFrom;

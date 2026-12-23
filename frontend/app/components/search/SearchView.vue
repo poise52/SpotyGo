@@ -10,12 +10,13 @@ import {
   UserRound,
   X,
 } from '@lucide/vue'
+import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
-type SearchTab = 'all' | 'tracks' | 'albums' | 'artists'
+type SearchTab = 'all' | 'tracks' | 'albums' | 'artists' | 'playlists'
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
@@ -30,6 +31,7 @@ const tabs = computed<Array<{ id: SearchTab, label: string }>>(() => [
   { id: 'tracks', label: t('search.tracks') },
   { id: 'albums', label: t('search.albums') },
   { id: 'artists', label: t('search.artists') },
+  { id: 'playlists', label: t('search.playlists') },
 ])
 
 watch(
@@ -69,7 +71,7 @@ const results = computed(() => libraryStore.searchResults)
 const hasAnyResults = computed(() => {
   const r = results.value
   if (!r) return false
-  return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0
+  return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0 || r.playlists.length > 0
 })
 
 const topResult = computed<{
@@ -168,6 +170,11 @@ const displayedArtists = computed(() => {
   const items = results.value?.artists ?? []
   return activeTab.value === 'all' ? items.slice(0, 5) : items
 })
+
+const displayedPlaylists = computed(() => {
+  const items = results.value?.playlists ?? []
+  return activeTab.value === 'all' ? items.slice(0, 5) : items
+})
 </script>
 
 <template>
@@ -252,7 +259,7 @@ const displayedArtists = computed(() => {
 
       <div v-else class="flex flex-col gap-8 pb-6">
         <div
-          v-if="activeTab === 'all'"
+          v-if="activeTab === 'all' && topResult"
           class="grid grid-cols-1 lg:grid-cols-[minmax(260px,0.8fr)_1.2fr] gap-5"
         >
           <div v-if="topResult" class="flex flex-col gap-3 min-w-0">
@@ -520,6 +527,23 @@ const displayedArtists = computed(() => {
                 </div>
               </div>
             </TrackContextMenu>
+          </div>
+        </div>
+
+        <div
+          v-if="(activeTab === 'all' && displayedPlaylists.length > 0) || activeTab === 'playlists'"
+          class="flex flex-col gap-3"
+        >
+          <h2 v-if="activeTab === 'all'" class="font-heading text-lg font-bold text-foreground">
+            {{ t('search.playlists') }}
+          </h2>
+
+          <p v-if="displayedPlaylists.length === 0" class="py-12 text-center text-sm text-muted-foreground">
+            {{ t('search.noPlaylists') }}
+          </p>
+
+          <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+            <PlaylistCard v-for="playlist in displayedPlaylists" :key="playlist.uri" :playlist="playlist" />
           </div>
         </div>
 

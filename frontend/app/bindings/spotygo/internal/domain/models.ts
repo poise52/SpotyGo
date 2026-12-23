@@ -402,6 +402,7 @@ export class SearchResult {
     "tracks": Track[];
     "albums": Album[];
     "artists": Artist[];
+    "playlists": Playlist[];
 
     /** Creates a new SearchResult instance. */
     constructor($$source: Partial<SearchResult> = {}) {
@@ -414,6 +415,9 @@ export class SearchResult {
         if (!("artists" in $$source)) {
             this["artists"] = [];
         }
+        if (!("playlists" in $$source)) {
+            this["playlists"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -425,6 +429,7 @@ export class SearchResult {
         const $$createField0_0 = $$createType6;
         const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType1;
+        const $$createField3_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tracks" in $$parsedSource) {
             $$parsedSource["tracks"] = $$createField0_0($$parsedSource["tracks"]);
@@ -434,6 +439,9 @@ export class SearchResult {
         }
         if ("artists" in $$parsedSource) {
             $$parsedSource["artists"] = $$createField2_0($$parsedSource["artists"]);
+        }
+        if ("playlists" in $$parsedSource) {
+            $$parsedSource["playlists"] = $$createField3_0($$parsedSource["playlists"]);
         }
         return new SearchResult($$parsedSource as Partial<SearchResult>);
     }
@@ -471,7 +479,7 @@ export class SoloistInfo {
      * Creates a new SoloistInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SoloistInfo {
-        const $$createField4_0 = $$createType9;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("audioDevices" in $$parsedSource) {
             $$parsedSource["audioDevices"] = $$createField4_0($$parsedSource["audioDevices"]);
@@ -582,4 +590,6 @@ const $$createType5 = $Create.Nullable($$createType4);
 const $$createType6 = $Create.Array($$createType4);
 const $$createType7 = Album.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $Create.Array($Create.Any);
+const $$createType9 = Playlist.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $Create.Array($Create.Any);

@@ -73,17 +73,22 @@ const headerCover = computed(() => {
 
 const albumYear = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.year || 0) : 0))
 const albumArtists = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.artists ?? []) : []))
-const displayedCount = computed(() => libraryStore.totalTracks || libraryStore.tracks.length)
-
 const isCurrentContextActive = computed(() =>
   Boolean(libraryStore.activeContextUri) && playerStore.state.contextUri === libraryStore.activeContextUri,
 )
+
+const tracks = computed(() => {
+  if (!libraryStore.playlistRestricted || !isCurrentContextActive.value) return libraryStore.tracks
+  const current = playerStore.currentTrack
+  return current ? [current, ...playerStore.contextQueue] : playerStore.contextQueue
+})
+const displayedCount = computed(() => libraryStore.totalTracks || tracks.value.length)
 
 const isCurrentContextPlaying = computed(() => isCurrentContextActive.value && playerStore.isPlaying)
 
 const rowVirtualizer = useVirtualizer(
   computed(() => ({
-    count: libraryStore.tracks.length,
+    count: tracks.value.length,
     getScrollElement: () => scrollParentRef.value,
     estimateSize: () => 56,
     overscan: 8,
@@ -92,7 +97,7 @@ const rowVirtualizer = useVirtualizer(
 
 const virtualRows = computed(() =>
   rowVirtualizer.value.getVirtualItems().flatMap((v) => {
-    const track = libraryStore.tracks[v.index]
+    const track = tracks.value[v.index]
     if (!track) return []
     return [{
       key: `${track.uri}-${v.index}`,
@@ -118,7 +123,7 @@ const isNativeContext = computed(() =>
 )
 
 watch(
-  [() => virtualRows.value.at(-1)?.index ?? -1, () => libraryStore.tracks.length],
+  [() => virtualRows.value.at(-1)?.index ?? -1, () => tracks.value.length],
   ([lastVisible, loaded]) => {
     if (lastVisible >= loaded - PREFETCH_ROWS) void libraryStore.loadMoreTracks()
   },
@@ -129,7 +134,7 @@ function playFrom(trackUri = '') {
     void playerStore.playContext(libraryStore.activeContextUri, trackUri)
     return
   }
-  void playerStore.playTracks(libraryStore.tracks, trackUri, libraryStore.activeContextUri)
+  void playerStore.playTracks(tracks.value, trackUri, libraryStore.activeContextUri)
 }
 
 function playRow(track: Track) {
@@ -212,10 +217,10 @@ function isLiked(uri: string): boolean {
             </template>
             <template v-if="headerOwner">
               <span class="text-foreground font-medium">{{ headerOwner }}</span>
-              <span> · </span>
+              <span v-if="!libraryStore.playlistRestricted"> · </span>
             </template>
             <span v-if="isArtistView">{{ t('tracklist.popularTracks', { count: displayedCount }) }}</span>
-            <span v-else>{{ formatTrackCount(displayedCount) }}</span>
+            <span v-else-if="!libraryStore.playlistRestricted">{{ formatTrackCount(displayedCount) }}</span>
           </p>
         </div>
       </div>
@@ -223,7 +228,7 @@ function isLiked(uri: string): boolean {
       <div class="px-6 py-4 flex items-center gap-4">
         <button
           type="button"
-          :disabled="libraryStore.tracks.length === 0 && !isCurrentContextActive && !activePlaylistUri"
+          :disabled="tracks.length === 0 && !isCurrentContextActive && !activePlaylistUri"
           :aria-label="t('common.play')"
           class="size-[52px] rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-[1.03] active:scale-95 transition-transform duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           @click="playHeaderAction"
@@ -277,7 +282,7 @@ function isLiked(uri: string): boolean {
         </template>
 
         <div
-          v-else-if="libraryStore.tracks.length === 0"
+          v-else-if="tracks.length === 0"
           class="py-16 px-4 flex flex-col items-center justify-center gap-3 text-muted-foreground text-center"
         >
           <Music2 class="size-10 opacity-60" />

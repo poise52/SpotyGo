@@ -75,9 +75,10 @@ type TrackPage struct {
 }
 
 type SearchResult struct {
-	Tracks  []Track  `json:"tracks"`
-	Albums  []Album  `json:"albums"`
-	Artists []Artist `json:"artists"`
+	Tracks    []Track    `json:"tracks"`
+	Albums    []Album    `json:"albums"`
+	Artists   []Artist   `json:"artists"`
+	Playlists []Playlist `json:"playlists"`
 }
 
 type PlayerState struct {

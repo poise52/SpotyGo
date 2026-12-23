@@ -54,6 +54,7 @@ watch(
       libraryStore.openHome(libraryStore.history.length === 0)
       await Promise.all([
         libraryStore.loadLibrary(),
+        libraryStore.loadFeatured(),
         playerStore.loadRecentlyPlayed(),
         playerStore.init(),
         settingsStore.load(),

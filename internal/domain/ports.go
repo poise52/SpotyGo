@@ -43,6 +43,8 @@ type SettingsStore interface {
 
 type LibraryProvider interface {
 	GetPlaylists(ctx context.Context, offset, limit int) ([]Playlist, error)
+	GetPlaylist(ctx context.Context, playlistURI string) (Playlist, error)
+	GetFeaturedPlaylists(ctx context.Context) ([]Playlist, error)
 	GetPlaylistTracks(ctx context.Context, playlistID string, offset, limit int) (TrackPage, error)
 	GetLikedTracks(ctx context.Context, offset, limit int) (TrackPage, error)
 	GetLibraryAlbums(ctx context.Context, offset, limit int) ([]Album, error)

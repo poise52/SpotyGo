@@ -14,11 +14,11 @@ SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in f
 ## Highlights
 
 - **100% Pure Go Zero-CGO Architecture**
-  - **Spotify Web API + OAuth 2.0 PKCE (`S256`)**: instant library, playlists, albums, artists, search (single request), likes, playlist editing, recently played, Track Radio, and Spotify Connect device switching with zero C dependencies (`go-librespot`, `flac`, `vorbis`, `ogg`, `mpg123`, `protobuf` completely removed).
+  - **Spotify Web API + OAuth 2.0 PKCE (`S256`)**: instant library, playlists, albums, artists, search including playlists (single request), likes, playlist editing, recently played, and Spotify Connect device switching with zero C dependencies (`go-librespot`, `flac`, `vorbis`, `ogg`, `mpg123`, `protobuf` completely removed).
   - **Spotify Soloist**: official DRM and **Lossless 24-bit/44.1 kHz** audio playback over a local loopback WebSocket tunnel.
 - **Full Jam Support**: live queue sync (`upcoming` + `previous` via `queue_changed` + `get_state`/`get_queue` snapshots), graceful `social-connect` session/participants/invite link + pure-SVG QR code support.
-- **Fast Navigation & Search**: `⌘K` / `Ctrl+K` command palette, full tabbed Search view (Tracks / Albums / Artists), Home view with 2×4 quick-access grid and music-only shelves, Back/Forward history stack, and dedicated Artist, Album, Playlist, Liked Songs, and Track Radio views.
-- **Right-Click Context Menu**: add/remove from editable playlists, like/unlike, add to queue, launch Track Radio, jump to Artist(s) or Album, and copy Spotify links/URIs.
+- **Fast Navigation & Search**: `⌘K` / `Ctrl+K` command palette, full tabbed Search view (Tracks / Albums / Artists / Playlists) that also opens pasted Spotify playlist links, Home view with endless My Wave, popular Spotify playlists, 2×4 quick-access grid and music-only shelves, Back/Forward history stack, and dedicated Artist, Album, Playlist, and Liked Songs views.
+- **Right-Click Context Menu**: add/remove from editable playlists, like/unlike, add to queue, start an endless Track Radio, jump to Artist(s) or Album, and copy Spotify links/URIs.
 - **Low-Memory Engineering**: `debug.SetMemoryLimit(20 << 20)`, `debug.SetGCPercent(50)`, configurable cover quality (`small` / `medium` / `large`, default `medium`), virtualized track tables (`@tanstack/vue-virtual`), `decoding="async"` images, and Nuxt `appManifest`/`payloadExtraction` disabled.
 - **Bilingual UI (RU / EN)**: zero-dependency i18n with automatic system detection (`Auto` / `English` / `Русский`) that switches live without restarting Soloist.
 

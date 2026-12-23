@@ -56,6 +56,8 @@ type Client struct {
 	auth       domain.AuthProvider
 	httpClient *http.Client
 	baseURL    string
+	previewURL string
+	previews   sync.Map
 
 	mu        sync.RWMutex
 	imageSize string
@@ -72,6 +74,7 @@ func NewClient(auth domain.AuthProvider) *Client {
 		auth:       auth,
 		httpClient: &http.Client{Timeout: 12 * time.Second},
 		baseURL:    spotifyWebAPIBase,
+		previewURL: spotifyOEmbedURL,
 		imageSize:  "medium",
 		likedCache: make(map[string]bool),
 	}

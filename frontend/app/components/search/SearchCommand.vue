@@ -8,7 +8,7 @@ import {
   CommandList,
   CommandSeparator,
 } from '~/components/ui/command'
-import type { Album, Artist, SearchResult } from '~/bindings/spotygo/internal/domain/models'
+import type { Album, Artist, Playlist, SearchResult } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 const props = defineProps<{
@@ -33,7 +33,7 @@ const trimmedQuery = computed(() => query.value.trim())
 const hasResults = computed(() => {
   const r = results.value
   if (!r) return false
-  return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0
+  return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0 || r.playlists.length > 0
 })
 
 function clearTimer() {
@@ -103,6 +103,11 @@ function openAlbum(album: Album) {
 
 function openArtist(artist: Artist) {
   void libraryStore.openArtist(artist)
+  closeDialog()
+}
+
+function openPlaylist(playlist: Playlist) {
+  void libraryStore.openPlaylist(playlist)
   closeDialog()
 }
 
@@ -270,6 +275,43 @@ function openFullSearch() {
               </p>
               <p class="text-xs text-muted-foreground truncate">
                 {{ t('common.artist') }}
+              </p>
+            </div>
+          </CommandItem>
+        </CommandGroup>
+
+        <CommandSeparator
+          v-if="results.playlists.length > 0 && (results.tracks.length > 0 || results.albums.length > 0 || results.artists.length > 0)"
+        />
+
+        <CommandGroup v-if="results.playlists.length > 0" :heading="t('search.playlists')">
+          <CommandItem
+            v-for="playlist in results.playlists"
+            :key="playlist.uri"
+            :value="playlist.uri"
+            class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
+            @select="openPlaylist(playlist)"
+          >
+            <img
+              v-if="playlist.imageUrl"
+              :src="playlist.imageUrl"
+              :alt="playlist.name"
+              class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
+              decoding="async"
+            >
+            <div
+              v-else
+              class="size-9 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+            >
+              <Music2 class="size-4" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-foreground truncate">
+                {{ playlist.name }}
+              </p>
+              <p class="text-xs text-muted-foreground truncate">
+                {{ playlist.owner }}
               </p>
             </div>
           </CommandItem>

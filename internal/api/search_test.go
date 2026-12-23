@@ -36,7 +36,8 @@ func TestSearchClampsLimitAndFiltersLocalTracks(t *testing.T) {
 				{"id":"t3","uri":"spotify:episode:t3","name":"Pod","is_local":false}
 			]},
 			"albums": {"items": [{"id":"a1","uri":"spotify:album:a1","name":"Alb"}]},
-			"artists": {"items": [{"id":"ar1","uri":"spotify:artist:ar1","name":"Art"}]}
+			"artists": {"items": [{"id":"ar1","uri":"spotify:artist:ar1","name":"Art"}]},
+			"playlists": {"items": [null, {"id":"p1","uri":"spotify:playlist:p1","name":"Mix"}]}
 		}`))
 	}))
 	defer srv.Close()
@@ -52,7 +53,7 @@ func TestSearchClampsLimitAndFiltersLocalTracks(t *testing.T) {
 	if len(res.Tracks) != 1 || res.Tracks[0].ID != "t1" {
 		t.Fatalf("unexpected filtered tracks: %+v", res.Tracks)
 	}
-	if len(res.Albums) != 1 || len(res.Artists) != 1 {
+	if len(res.Albums) != 1 || len(res.Artists) != 1 || len(res.Playlists) != 1 {
 		t.Fatalf("unexpected albums/artists: %+v", res)
 	}
 }

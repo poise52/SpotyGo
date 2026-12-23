@@ -18,6 +18,14 @@ func (s *LibraryService) GetPlaylists(ctx context.Context, offset, limit int) ([
 	return s.provider.GetPlaylists(ctx, offset, limit)
 }
 
+func (s *LibraryService) GetPlaylist(ctx context.Context, playlistURI string) (domain.Playlist, error) {
+	return s.provider.GetPlaylist(ctx, playlistURI)
+}
+
+func (s *LibraryService) GetFeaturedPlaylists(ctx context.Context) ([]domain.Playlist, error) {
+	return s.provider.GetFeaturedPlaylists(ctx)
+}
+
 func (s *LibraryService) GetPlaylistTracks(ctx context.Context, playlistID string, offset, limit int) (domain.TrackPage, error) {
 	return s.provider.GetPlaylistTracks(ctx, playlistID, offset, limit)
 }
