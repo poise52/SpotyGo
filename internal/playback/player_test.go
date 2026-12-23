@@ -546,3 +546,22 @@ func TestStationEndsWhenAnotherContextStarts(t *testing.T) {
 		t.Fatalf("unexpected context %q", uri)
 	}
 }
+
+func TestJamBlocksContextsAndStations(t *testing.T) {
+	player, engine, _ := newTestPlayer(t, true)
+	engine.update(false, func() { engine.state.IsJam = true })
+	engine.took()
+
+	for name, play := range map[string]func() error{
+		"context": func() error { return player.PlayContext(t.Context(), "spotify:playlist:p", "") },
+		"wave":    func() error { return player.PlayWave(t.Context()) },
+		"radio":   func() error { return player.PlayRadio(t.Context(), makeTracks(1)[0]) },
+	} {
+		if err := play(); !errors.Is(err, domain.ErrJamActive) {
+			t.Fatalf("%s: expected ErrJamActive, got %v", name, err)
+		}
+	}
+	if calls := engine.took(); len(calls) != 0 {
+		t.Fatalf("engine must stay untouched in a jam, got %v", calls)
+	}
+}

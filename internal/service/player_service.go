@@ -114,8 +114,5 @@ func (s *PlayerService) SetJamControl(ctx context.Context, allow bool) error {
 }
 
 func (s *PlayerService) EndOrLeaveJam(ctx context.Context) error {
-	if err := s.library.EndOrLeaveJam(ctx); err != nil {
-		return s.engine.Deactivate(ctx)
-	}
-	return nil
+	return s.library.EndOrLeaveJam(ctx)
 }

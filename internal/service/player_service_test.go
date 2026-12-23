@@ -15,29 +15,11 @@ type jamLibrary struct {
 
 func (l jamLibrary) EndOrLeaveJam(context.Context) error { return l.err }
 
-type jamEngine struct {
-	domain.PlayerEngine
-	deactivations int
-}
-
-func (e *jamEngine) Deactivate(context.Context) error {
-	e.deactivations++
-	return nil
-}
-
-func TestEndOrLeaveJamFallsBackToEngine(t *testing.T) {
-	for _, tc := range []struct {
-		err  error
-		want int
-	}{{nil, 0}, {errors.New("403"), 1}} {
-		engine := &jamEngine{}
-		svc := NewPlayerService(nil, engine, jamLibrary{err: tc.err})
-		if err := svc.EndOrLeaveJam(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if engine.deactivations != tc.want {
-			t.Fatalf("err=%v: expected %d deactivations, got %d", tc.err, tc.want, engine.deactivations)
-		}
+func TestEndOrLeaveJamReportsRejection(t *testing.T) {
+	rejected := errors.New("403")
+	svc := NewPlayerService(nil, nil, jamLibrary{err: rejected})
+	if err := svc.EndOrLeaveJam(context.Background()); !errors.Is(err, rejected) {
+		t.Fatalf("expected rejection to reach the caller, got %v", err)
 	}
 }
 

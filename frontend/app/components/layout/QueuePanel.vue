@@ -213,7 +213,7 @@ function onJamControlChange(next: boolean) {
               @click="playerStore.endOrLeaveJam()"
             >
               <LogOut class="size-3.5 shrink-0" />
-              <span>{{ jamInfo?.isHost ? t('queue.endJam') : (jamInfo?.supported ? t('queue.leaveJam') : t('queue.disconnectJam')) }}</span>
+              <span>{{ jamInfo?.isHost ? t('queue.endJam') : t('queue.leaveJam') }}</span>
             </button>
           </div>
 

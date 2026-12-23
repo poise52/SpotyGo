@@ -136,7 +136,12 @@ func (e *Engine) Activate(ctx context.Context) error {
 }
 
 func (e *Engine) Deactivate(ctx context.Context) error {
-	_ = e.Pause(ctx)
+	e.mu.RLock()
+	active := e.isActive
+	e.mu.RUnlock()
+	if active {
+		_ = e.Pause(ctx)
+	}
 	err := e.sendCommand(ctx, map[string]any{"command": "deactivate"})
 	e.mu.Lock()
 	e.isActive = false

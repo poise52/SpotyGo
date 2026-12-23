@@ -27,6 +27,7 @@ var (
 	ErrAuthCancelled    = errors.New("authentication cancelled")
 	ErrEngineOffline    = errors.New("soloist audio engine is not connected")
 	ErrDeviceNotFound   = errors.New("spotify connect device is unavailable")
+	ErrJamActive        = errors.New("playback source cannot be changed while a jam is active")
 )
 
 type AppError struct {

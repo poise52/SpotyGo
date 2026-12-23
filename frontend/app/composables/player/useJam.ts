@@ -31,10 +31,18 @@ export function useJam(isJam: Ref<boolean>) {
 
   async function endOrLeaveJam() {
     const { isHost, supported } = jamInfo.value ?? {}
+    if (supported === false) {
+      toast.info(t('toast.jamLeaveInSpotify'))
+      return
+    }
     if (!(await run(() => PlayerService.EndOrLeaveJam(), 'toast.jamLeaveFailed'))) return
     resetJam()
-    if (isHost) toast.success(t('toast.jamEnded'))
-    else toast.success(supported ? t('toast.jamLeft') : t('toast.jamDisconnectedLocal'))
+    toast.success(isHost ? t('toast.jamEnded') : t('toast.jamLeft'))
+  }
+
+  function blocksPlayback(): boolean {
+    if (isJam.value) toast.info(t('toast.jamBlocksPlayback'))
+    return isJam.value
   }
 
   watch(isJam, (active) => {
@@ -42,5 +50,5 @@ export function useJam(isJam: Ref<boolean>) {
     else resetJam()
   })
 
-  return { jamInfo, loadJamInfo, setJamControl, endOrLeaveJam }
+  return { jamInfo, loadJamInfo, setJamControl, endOrLeaveJam, blocksPlayback }
 }

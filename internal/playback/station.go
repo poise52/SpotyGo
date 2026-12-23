@@ -80,11 +80,15 @@ func (p *Player) PlayRadio(ctx context.Context, seed domain.Track) error {
 }
 
 func (p *Player) advanceStation(ctx context.Context, current *station) error {
+	remote := p.remoteDevice()
+	if remote == "" && p.State().IsJam {
+		return domain.ErrJamActive
+	}
 	seed, err := current.nextSeed(ctx)
 	if err != nil {
 		return err
 	}
-	if remote := p.remoteDevice(); remote != "" {
+	if remote != "" {
 		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{TrackURIs: []string{seed.URI}, DeviceID: remote})
 	}
 	err = p.playNative(ctx, func() error {

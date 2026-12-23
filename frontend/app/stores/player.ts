@@ -63,6 +63,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function playContext(contextUri: string, trackUri = '') {
+    if (jam.blocksPlayback()) return
     await run(() => PlayerService.PlayContext(contextUri, trackUri), 'toast.playFailed')
   }
 
@@ -71,10 +72,12 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function playWave() {
+    if (jam.blocksPlayback()) return
     if (await run(() => PlayerService.PlayWave(), 'toast.playFailed')) panel.openQueue()
   }
 
   async function playRadio(seed: Track) {
+    if (jam.blocksPlayback()) return
     if (await run(() => PlayerService.PlayRadio(seed), 'toast.playFailed')) panel.openQueue()
   }
 

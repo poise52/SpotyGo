@@ -43,6 +43,9 @@ func (p *Player) playContext(ctx context.Context, contextURI, trackURI string) e
 		request.DeviceID = remote
 		return p.catalog.StartPlayback(ctx, request)
 	}
+	if p.State().IsJam {
+		return domain.ErrJamActive
+	}
 	return p.playNative(ctx, func() error {
 		if request.OffsetURI == "" {
 			return p.engine.Play(ctx, contextURI, "")
