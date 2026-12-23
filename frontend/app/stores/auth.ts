@@ -25,11 +25,16 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function announceSignIn() {
+    await useSettingsStore().whenRead()
+    toast.success(t('toast.signedIn', { name: displayName.value }))
+  }
+
   function setStatus(next: AuthStatus) {
     const wasAuth = status.value.authenticated
     status.value = next
     if (next.authenticated && !wasAuth) {
-      toast.success(t('toast.signedIn', { name: displayName.value }))
+      void announceSignIn()
     } else if (!next.authenticated && wasAuth && !signingOut) {
       toast.error(t('toast.sessionExpired'))
     }

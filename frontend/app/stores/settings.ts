@@ -50,6 +50,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const platformLoaded = ref(false)
   const loading = ref(false)
   const saving = ref(false)
+  let settingsRead: Promise<void> = Promise.resolve()
 
   const isMac = computed(() => platform.value === 'darwin')
   const isWindows = computed(() => platform.value === 'windows')
@@ -78,15 +79,25 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  function readSettings(): Promise<void> {
+    settingsRead = SettingsService.GetSettings().then((loaded) => {
+      settings.value = loaded
+    })
+    return settingsRead
+  }
+
+  function whenRead(): Promise<void> {
+    return settingsRead.catch(() => undefined)
+  }
+
   async function load() {
     loading.value = true
     try {
-      const [loadedSettings, info] = await Promise.all([
-        SettingsService.GetSettings(),
+      const [info] = await Promise.all([
         SettingsService.GetSoloistInfo(),
+        readSettings(),
         loadPlatform(),
       ])
-      settings.value = loadedSettings
       soloistInfo.value = info
     } catch (err) {
       toast.error(
@@ -148,6 +159,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loading,
     saving,
     loadPlatform,
+    whenRead,
     load,
     save,
   }
