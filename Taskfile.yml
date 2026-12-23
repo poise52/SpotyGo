@@ -18,7 +18,7 @@ tasks:
   frontend:dev:
     dir: frontend
     cmds:
-      - bun run dev --port 3000
+      - bun run dev --host 127.0.0.1 --port 3000
 
   frontend:build:
     dir: frontend
@@ -43,7 +43,7 @@ tasks:
   dev:
     desc: Единый запуск Wails v3 + Nuxt dev-сервера
     cmds:
-      - wails3 dev -config ./build/config.yml
+      - wails3 dev -config ./build/config.yml -port 3000
 
   build:
     desc: Production-сборка (биндинги -> Nuxt static -> Go binary)
