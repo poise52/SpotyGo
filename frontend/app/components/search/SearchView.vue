@@ -14,6 +14,7 @@ import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Artist, Track } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 type SearchTab = 'all' | 'tracks' | 'albums' | 'artists' | 'playlists'
@@ -341,7 +342,7 @@ const displayedPlaylists = computed(() => {
                 >
                   <img
                     v-if="track.album?.imageUrl"
-                    :src="track.album.imageUrl"
+                    :src="thumbnailUrl(track.album.imageUrl)"
                     :alt="track.name"
                     class="size-full object-cover"
                     loading="lazy"
@@ -436,7 +437,7 @@ const displayedPlaylists = computed(() => {
                 >
                   <img
                     v-if="track.album?.imageUrl"
-                    :src="track.album.imageUrl"
+                    :src="thumbnailUrl(track.album.imageUrl)"
                     :alt="track.name"
                     class="size-full object-cover"
                     loading="lazy"

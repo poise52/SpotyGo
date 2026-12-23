@@ -2,6 +2,7 @@
 import { Music2, X } from '@lucide/vue'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 defineProps<{ track: Track }>()
@@ -26,7 +27,7 @@ const { t } = useI18n()
     >
       <img
         v-if="track.album?.imageUrl"
-        :src="track.album.imageUrl"
+        :src="thumbnailUrl(track.album.imageUrl)"
         :alt="track.name"
         class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
         loading="lazy"

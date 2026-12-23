@@ -15,6 +15,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 const PREFETCH_ROWS = 15
@@ -345,7 +346,7 @@ function isLiked(uri: string): boolean {
             <div class="flex items-center gap-3 min-w-0">
               <img
                 v-if="row.track.album?.imageUrl"
-                :src="row.track.album.imageUrl"
+                :src="thumbnailUrl(row.track.album.imageUrl)"
                 :alt="row.track.album?.name || row.track.name"
                 class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
                 loading="lazy"

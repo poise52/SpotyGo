@@ -3,6 +3,7 @@ import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
 import { Separator } from '~/components/ui/separator'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { SidebarFilter } from '~/stores/library'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists } from '~/utils/format'
 
 const libraryStore = useLibraryStore()
@@ -150,7 +151,7 @@ const emptyLabel = computed(() => {
             >
               <img
                 v-if="playlist.imageUrl"
-                :src="playlist.imageUrl"
+                :src="thumbnailUrl(playlist.imageUrl)"
                 :alt="playlist.name"
                 class="size-11 rounded object-cover shrink-0 bg-secondary"
                 loading="lazy"
@@ -189,7 +190,7 @@ const emptyLabel = computed(() => {
             >
               <img
                 v-if="album.imageUrl"
-                :src="album.imageUrl"
+                :src="thumbnailUrl(album.imageUrl)"
                 :alt="album.name"
                 class="size-11 rounded object-cover shrink-0 bg-secondary"
                 loading="lazy"
@@ -228,7 +229,7 @@ const emptyLabel = computed(() => {
             >
               <img
                 v-if="artist.imageUrl"
-                :src="artist.imageUrl"
+                :src="thumbnailUrl(artist.imageUrl)"
                 :alt="artist.name"
                 class="size-11 rounded-full object-cover shrink-0 bg-secondary"
                 loading="lazy"

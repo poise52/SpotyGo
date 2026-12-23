@@ -16,6 +16,7 @@ import { toast } from 'vue-sonner'
 import QueueTrackRow from '~/components/layout/QueueTrackRow.vue'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import type { Artist, Track } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 type PanelTab = 'queue' | 'recent'
@@ -175,7 +176,7 @@ function onJamControlChange(next: boolean) {
               <template v-for="(member, idx) in jamMembers.slice(0, 4)" :key="member.id || idx">
                 <img
                   v-if="member.imageUrl"
-                  :src="member.imageUrl"
+                  :src="thumbnailUrl(member.imageUrl)"
                   :alt="member.displayName || member.username"
                   :title="member.displayName || member.username"
                   class="size-6 rounded-full ring-2 ring-card object-cover bg-accent"
@@ -283,7 +284,7 @@ function onJamControlChange(next: boolean) {
           >
             <img
               v-if="playerStore.currentTrack.album?.imageUrl"
-              :src="playerStore.currentTrack.album.imageUrl"
+              :src="thumbnailUrl(playerStore.currentTrack.album.imageUrl)"
               :alt="playerStore.currentTrack.name"
               class="size-11 rounded object-cover shrink-0 bg-secondary"
               decoding="async"

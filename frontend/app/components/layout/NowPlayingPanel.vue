@@ -13,6 +13,7 @@ import {
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Artist } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists } from '~/utils/format'
 
 const playerStore = usePlayerStore()
@@ -222,7 +223,7 @@ function openArtistTarget(artist: Artist | null) {
             <div class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-accent">
               <img
                 v-if="nextTrack.album?.imageUrl"
-                :src="nextTrack.album.imageUrl"
+                :src="thumbnailUrl(nextTrack.album.imageUrl)"
                 :alt="nextTrack.name"
                 class="size-full object-cover"
                 loading="lazy"

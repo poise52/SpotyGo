@@ -9,6 +9,7 @@ import {
   CommandSeparator,
 } from '~/components/ui/command'
 import type { Album, Artist, Playlist, SearchResult } from '~/bindings/spotygo/internal/domain/models'
+import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 const props = defineProps<{
@@ -171,7 +172,7 @@ function openFullSearch() {
           >
             <img
               v-if="track.album?.imageUrl"
-              :src="track.album.imageUrl"
+              :src="thumbnailUrl(track.album.imageUrl)"
               :alt="track.name"
               class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
               decoding="async"
@@ -219,7 +220,7 @@ function openFullSearch() {
           >
             <img
               v-if="album.imageUrl"
-              :src="album.imageUrl"
+              :src="thumbnailUrl(album.imageUrl)"
               :alt="album.name"
               class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
               decoding="async"
@@ -257,7 +258,7 @@ function openFullSearch() {
           >
             <img
               v-if="artist.imageUrl"
-              :src="artist.imageUrl"
+              :src="thumbnailUrl(artist.imageUrl)"
               :alt="artist.name"
               class="size-9 rounded-full object-cover shrink-0 bg-secondary"
               decoding="async"
@@ -294,7 +295,7 @@ function openFullSearch() {
           >
             <img
               v-if="playlist.imageUrl"
-              :src="playlist.imageUrl"
+              :src="thumbnailUrl(playlist.imageUrl)"
               :alt="playlist.name"
               class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
               decoding="async"
