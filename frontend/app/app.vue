@@ -5,6 +5,7 @@ import { toast } from 'vue-sonner'
 import AuthScreen from '~/components/auth/AuthScreen.vue'
 import HomeView from '~/components/home/HomeView.vue'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
+import NowPlayingPanel from '~/components/layout/NowPlayingPanel.vue'
 import PlayerBar from '~/components/layout/PlayerBar.vue'
 import QueuePanel from '~/components/layout/QueuePanel.vue'
 import TopBar from '~/components/layout/TopBar.vue'
@@ -13,7 +14,7 @@ import SearchView from '~/components/search/SearchView.vue'
 import SettingsDialog from '~/components/settings/SettingsDialog.vue'
 import TrackList from '~/components/tracks/TrackList.vue'
 import type { AuthStatus, PlayerState } from '~/bindings/spotygo/internal/domain/models'
-import type { AppErrorPayload, DeviceAuthInfo } from '~/types/events'
+import type { AppErrorPayload } from '~/types/events'
 
 const authStore = useAuthStore()
 const playerStore = usePlayerStore()
@@ -38,10 +39,6 @@ useWailsEvent<AuthStatus>('auth:changed', (status) => {
   authStore.setStatus(status)
 })
 
-useWailsEvent<DeviceAuthInfo | null>('auth:code', (info) => {
-  authStore.setAuthCode(info)
-})
-
 useWailsEvent<PlayerState>('player:state', (state) => {
   playerStore.applyState(state)
 })
@@ -57,6 +54,7 @@ watch(
       libraryStore.openHome(libraryStore.history.length === 0)
       await Promise.all([
         libraryStore.loadLibrary(),
+        playerStore.loadRecentlyPlayed(),
         playerStore.init(),
         settingsStore.load(),
       ])
@@ -124,7 +122,8 @@ onUnmounted(() => {
         <HomeView v-if="libraryStore.activeView === 'home'" />
         <SearchView v-else-if="libraryStore.activeView === 'search'" />
         <TrackList v-else />
-        <QueuePanel v-if="playerStore.queueOpen" />
+        <NowPlayingPanel v-if="playerStore.nowPlayingOpen" />
+        <QueuePanel v-else-if="playerStore.queueOpen" />
       </div>
 
       <PlayerBar />

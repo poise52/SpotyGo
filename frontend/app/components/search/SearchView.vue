@@ -147,7 +147,12 @@ function playTrack(track: Track) {
     void playerStore.togglePlay()
     return
   }
-  void playerStore.play(track.uri)
+  const uris = (results.value?.tracks ?? []).map(tr => tr.uri)
+  if (uris.length > 0) {
+    void playerStore.playTracks(uris, track.uri)
+  } else {
+    void playerStore.play(track.uri)
+  }
 }
 
 function isLiked(uri: string): boolean {

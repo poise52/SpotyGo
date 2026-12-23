@@ -51,11 +51,14 @@ export const useLibraryStore = defineStore('library', () => {
 
   const tracks = ref<Track[]>([])
   const totalTracks = ref(0)
+  const artistAlbums = ref<Album[]>([])
+  const playlistRestricted = ref(false)
 
   const loadingPlaylists = ref(false)
   const loadingAlbums = ref(false)
   const loadingArtists = ref(false)
   const loadingTracks = ref(false)
+  const loadingArtistAlbums = ref(false)
 
   const searchQuery = ref('')
   const searchResults = ref<SearchResult | null>(null)
@@ -242,6 +245,9 @@ export const useLibraryStore = defineStore('library', () => {
     activePlaylist.value = null
     activeAlbum.value = null
     activeArtist.value = null
+    artistAlbums.value = []
+    loadingArtistAlbums.value = false
+    playlistRestricted.value = false
     radioSeedTrack.value = null
     activeContextUri.value = ''
   }
@@ -293,6 +299,7 @@ export const useLibraryStore = defineStore('library', () => {
     clearActiveEntities()
     activePlaylist.value = playlist
     activeContextUri.value = playlist.uri
+    playlistRestricted.value = false
     if (recordHistory) pushHistory({ view: 'playlist', playlist })
     loadingTracks.value = true
     try {
@@ -303,7 +310,14 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(page.items.map((t) => t.uri))
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(t('toast.loadPlaylistTracksFailed', { err: String(err) }))
+        if (String(err).includes('403')) {
+          playlistRestricted.value = true
+          tracks.value = []
+          totalTracks.value = playlist.trackCount
+          toast.info(t('toast.playlistRestricted'))
+        } else {
+          toast.error(t('toast.loadPlaylistTracksFailed', { err: String(err) }))
+        }
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -349,19 +363,39 @@ export const useLibraryStore = defineStore('library', () => {
     activeContextUri.value = artist.uri
     if (recordHistory) pushHistory({ view: 'artist', artist })
     loadingTracks.value = true
+    loadingArtistAlbums.value = true
     try {
-      const page = await LibraryService.GetArtistTracks(artist.uri, 0, 100)
+      const [artistResult, tracksResult, albumsResult] = await Promise.allSettled([
+        LibraryService.GetArtist(artist.uri),
+        LibraryService.GetArtistTracks(artist.uri, 0, 50),
+        LibraryService.GetArtistAlbums(artist.uri, 10),
+      ])
       if (seq !== trackRequestSeq) return
-      tracks.value = page.items
-      totalTracks.value = page.total
-      void checkLiked(page.items.map((t) => t.uri))
-    } catch (err) {
-      if (seq === trackRequestSeq) {
-        toast.error(t('toast.loadArtistTracksFailed', { err: String(err) }))
+      if (artistResult.status === 'fulfilled' && artistResult.value?.uri) {
+        const full = artistResult.value
+        activeArtist.value = {
+          ...artist,
+          ...full,
+          name: full.name || artist.name,
+          imageUrl: full.imageUrl || artist.imageUrl,
+        }
+      }
+      if (albumsResult.status === 'fulfilled') {
+        artistAlbums.value = albumsResult.value
+      } else {
+        artistAlbums.value = []
+      }
+      if (tracksResult.status === 'fulfilled') {
+        tracks.value = tracksResult.value.items
+        totalTracks.value = tracksResult.value.total
+        void checkLiked(tracksResult.value.items.map((t) => t.uri))
+      } else {
+        toast.error(t('toast.loadArtistTracksFailed', { err: String(tracksResult.reason) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
         loadingTracks.value = false
+        loadingArtistAlbums.value = false
       }
     }
   }
@@ -471,11 +505,14 @@ export const useLibraryStore = defineStore('library', () => {
     activeContextUri,
     tracks,
     totalTracks,
+    artistAlbums,
+    playlistRestricted,
     loadingPlaylists,
     loadingAlbums,
     loadingArtists,
     loadingLibrary,
     loadingTracks,
+    loadingArtistAlbums,
     searchQuery,
     searchResults,
     searching,

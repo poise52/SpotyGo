@@ -48,8 +48,9 @@ export class AppSettings {
     "initialVolume": number;
     "soloistPath": string;
     "imageSize": string;
-    "audioBackend": string;
     "language": string;
+    "spotifyClientId": string;
+    "oauthRedirectPort": number;
 
     /** Creates a new AppSettings instance. */
     constructor($$source: Partial<AppSettings> = {}) {
@@ -71,11 +72,14 @@ export class AppSettings {
         if (!("imageSize" in $$source)) {
             this["imageSize"] = "";
         }
-        if (!("audioBackend" in $$source)) {
-            this["audioBackend"] = "";
-        }
         if (!("language" in $$source)) {
             this["language"] = "";
+        }
+        if (!("spotifyClientId" in $$source)) {
+            this["spotifyClientId"] = "";
+        }
+        if (!("oauthRedirectPort" in $$source)) {
+            this["oauthRedirectPort"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -286,6 +290,7 @@ export class PlayerState {
     "updatedAtMs": number;
     "volume": number;
     "shuffle": boolean;
+    "smartShuffle": boolean;
     "repeat": RepeatMode;
     "deviceName": string;
 
@@ -311,6 +316,9 @@ export class PlayerState {
         }
         if (!("shuffle" in $$source)) {
             this["shuffle"] = false;
+        }
+        if (!("smartShuffle" in $$source)) {
+            this["smartShuffle"] = false;
         }
         if (!("repeat" in $$source)) {
             this["repeat"] = RepeatMode.$zero;
@@ -484,6 +492,7 @@ export class Track {
     "album": Album;
     "durationMs": number;
     "explicit": boolean;
+    "queueSource"?: string;
 
     /** Creates a new Track instance. */
     constructor($$source: Partial<Track> = {}) {

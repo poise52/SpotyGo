@@ -53,7 +53,7 @@ const quickTiles = computed<QuickTile[]>(() => {
 })
 
 const shelfPlaylists = computed(() => libraryStore.playlists.slice(0, 12))
-const shelfRecent = computed(() => playerStore.previousTracks.slice(0, 10))
+const shelfRecent = computed(() => playerStore.recentlyPlayed.slice(0, 10))
 const shelfAlbums = computed(() => libraryStore.albums.slice(0, 12))
 const shelfArtists = computed(() => libraryStore.artists.slice(0, 12))
 

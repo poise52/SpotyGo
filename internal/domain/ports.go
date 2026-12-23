@@ -1,26 +1,20 @@
 package domain
 
-import (
-	"context"
-)
+import "context"
 
 type EventBus interface {
 	Emit(eventName string, payload any)
 }
 
-type CredentialStore interface {
-	Load() (*Credentials, error)
-	Save(creds *Credentials) error
-	Clear() error
+type AuthProvider interface {
+	RestoreSession(ctx context.Context) (AuthStatus, error)
+	LoginPKCE(ctx context.Context, clientID string) (AuthStatus, error)
+	Logout(ctx context.Context) error
+	AuthStatus() AuthStatus
+	AccessToken(ctx context.Context) (string, error)
 }
 
 type PlayerEngine interface {
-	RestoreSession(ctx context.Context) (AuthStatus, error)
-	LoginOAuth(ctx context.Context) (AuthStatus, error)
-	StartZeroconf(ctx context.Context) error
-	Logout(ctx context.Context) error
-	AuthStatus() AuthStatus
-
 	Play(ctx context.Context, uri string, contextURI string) error
 	Resume(ctx context.Context) error
 	Pause(ctx context.Context) error
@@ -49,7 +43,11 @@ type LibraryProvider interface {
 	GetLibraryAlbums(ctx context.Context, offset, limit int) ([]Album, error)
 	GetLibraryArtists(ctx context.Context, offset, limit int) ([]Artist, error)
 	GetAlbumTracks(ctx context.Context, albumURI string, offset, limit int) (TrackPage, error)
+	GetArtist(ctx context.Context, artistURI string) (Artist, error)
+	GetArtistAlbums(ctx context.Context, artistURI string, limit int) ([]Album, error)
 	GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (TrackPage, error)
+	GetRecentlyPlayed(ctx context.Context, limit int) ([]Track, error)
+	GetPlayerQueue(ctx context.Context) ([]Track, error)
 	GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (TrackPage, error)
 	GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (TrackPage, error)
 	GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error)
@@ -58,6 +56,12 @@ type LibraryProvider interface {
 	RemoveTrackFromPlaylist(ctx context.Context, playlistURI, trackURI string) error
 	GetConnectDevices(ctx context.Context) ([]ConnectDevice, error)
 	TransferPlayback(ctx context.Context, deviceID string) error
+	StartPlayback(ctx context.Context, contextURI string, uris []string, offsetURI string, positionMs int64, preferredDevice string) error
+	SkipNext(ctx context.Context) error
+	SkipPrev(ctx context.Context) error
+	SetVolume(ctx context.Context, volume int) error
+	SetShuffle(ctx context.Context, enabled bool) error
+	SetRepeat(ctx context.Context, mode RepeatMode) error
 	GetJamInfo(ctx context.Context) (JamInfo, error)
 	SetJamControl(ctx context.Context, allow bool) error
 	EndOrLeaveJam(ctx context.Context) error

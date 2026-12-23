@@ -3,16 +3,17 @@ package service
 import (
 	"context"
 	"errors"
+
 	"spotygo/internal/domain"
 )
 
 type AuthService struct {
-	engine  domain.PlayerEngine
+	auth    domain.AuthProvider
 	openURL func(string) error
 }
 
-func NewAuthService(engine domain.PlayerEngine) *AuthService {
-	return &AuthService{engine: engine}
+func NewAuthService(auth domain.AuthProvider) *AuthService {
+	return &AuthService{auth: auth}
 }
 
 //wails:ignore
@@ -21,20 +22,11 @@ func (s *AuthService) SetURLOpener(fn func(string) error) {
 }
 
 func (s *AuthService) GetStatus() domain.AuthStatus {
-	return s.engine.AuthStatus()
+	return s.auth.AuthStatus()
 }
 
-func (s *AuthService) RestoreSession(ctx context.Context) (domain.AuthStatus, error) {
-	return s.engine.RestoreSession(ctx)
-}
-
-func (s *AuthService) StartDeviceAuth(ctx context.Context) error {
-	_, err := s.engine.LoginOAuth(ctx)
-	return err
-}
-
-func (s *AuthService) StartZeroconf(ctx context.Context) error {
-	return s.engine.StartZeroconf(ctx)
+func (s *AuthService) LoginPKCE(ctx context.Context, clientID string) (domain.AuthStatus, error) {
+	return s.auth.LoginPKCE(ctx, clientID)
 }
 
 func (s *AuthService) OpenExternalURL(url string) error {
@@ -45,5 +37,5 @@ func (s *AuthService) OpenExternalURL(url string) error {
 }
 
 func (s *AuthService) Logout(ctx context.Context) error {
-	return s.engine.Logout(ctx)
+	return s.auth.Logout(ctx)
 }

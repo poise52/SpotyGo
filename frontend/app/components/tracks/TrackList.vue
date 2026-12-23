@@ -129,7 +129,11 @@ function playRow(track: Track) {
     playerStore.togglePlay()
     return
   }
-  playerStore.play(track.uri, libraryStore.activeContextUri)
+  if (libraryStore.activeView === 'playlist' || libraryStore.activeView === 'album') {
+    void playerStore.play(track.uri, libraryStore.activeContextUri)
+    return
+  }
+  void playerStore.playTracks(libraryStore.tracks.map(tr => tr.uri), track.uri)
 }
 
 function playHeaderAction() {
@@ -137,9 +141,25 @@ function playHeaderAction() {
     playerStore.togglePlay()
     return
   }
+  if (libraryStore.activeView === 'playlist' && activePlaylistUri.value) {
+    const first = libraryStore.tracks[0]
+    if (first) {
+      void playerStore.play(first.uri, activePlaylistUri.value)
+    } else {
+      void playerStore.play(activePlaylistUri.value, activePlaylistUri.value)
+    }
+    return
+  }
+  if (libraryStore.activeView === 'album' && libraryStore.activeContextUri) {
+    void playerStore.play(
+      libraryStore.tracks[0]?.uri || libraryStore.activeContextUri,
+      libraryStore.activeContextUri,
+    )
+    return
+  }
   const first = libraryStore.tracks[0]
   if (!first) return
-  playerStore.play(first.uri, libraryStore.activeContextUri)
+  void playerStore.playTracks(libraryStore.tracks.map(tr => tr.uri), first.uri)
 }
 
 function isLiked(uri: string): boolean {
@@ -233,7 +253,7 @@ function isLiked(uri: string): boolean {
       <div class="px-6 py-4 flex items-center gap-4">
         <button
           type="button"
-          :disabled="libraryStore.tracks.length === 0 && !isCurrentContextActive"
+          :disabled="libraryStore.tracks.length === 0 && !isCurrentContextActive && !activePlaylistUri"
           :aria-label="t('common.play')"
           class="size-[52px] rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-[1.03] active:scale-95 transition-transform duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           @click="playHeaderAction"
@@ -288,11 +308,11 @@ function isLiked(uri: string): boolean {
 
         <div
           v-else-if="libraryStore.tracks.length === 0"
-          class="py-16 flex flex-col items-center justify-center gap-3 text-muted-foreground"
+          class="py-16 px-4 flex flex-col items-center justify-center gap-3 text-muted-foreground text-center"
         >
           <Music2 class="size-10 opacity-60" />
-          <p class="text-sm">
-            {{ t('tracklist.empty') }}
+          <p class="text-sm max-w-md">
+            {{ libraryStore.playlistRestricted ? t('tracklist.playlistRestricted') : t('tracklist.empty') }}
           </p>
         </div>
 
@@ -441,6 +461,76 @@ function isLiked(uri: string): boolean {
             </div>
           </TrackContextMenu>
         </div>
+
+        <section
+          v-if="isArtistView && (libraryStore.loadingArtistAlbums || libraryStore.artistAlbums.length > 0)"
+          class="mt-8 pt-6 border-t border-border/60 flex flex-col gap-3"
+        >
+          <h2 class="font-heading text-lg font-bold text-foreground px-2">
+            {{ t('tracklist.discography') }}
+          </h2>
+
+          <div
+            v-if="libraryStore.loadingArtistAlbums && libraryStore.artistAlbums.length === 0"
+            class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
+          >
+            <div v-for="idx in 5" :key="idx" class="rounded-lg bg-secondary/45 p-3 flex flex-col gap-3">
+              <Skeleton class="aspect-square w-full rounded-md" />
+              <div class="space-y-1.5">
+                <Skeleton class="h-3.5 w-4/5" />
+                <Skeleton class="h-3 w-1/3" />
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-else
+            class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
+          >
+            <div
+              v-for="album in libraryStore.artistAlbums"
+              :key="album.uri"
+              role="button"
+              tabindex="0"
+              class="group rounded-lg bg-secondary/45 hover:bg-secondary p-3 flex flex-col gap-3 transition-colors cursor-pointer"
+              @click="libraryStore.openAlbum(album)"
+              @keydown.enter.prevent="libraryStore.openAlbum(album)"
+            >
+              <div class="relative aspect-square w-full rounded-md overflow-hidden bg-accent">
+                <img
+                  v-if="album.imageUrl"
+                  :src="album.imageUrl"
+                  :alt="album.name"
+                  class="size-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                >
+                <div v-else class="size-full flex items-center justify-center text-muted-foreground">
+                  <Disc3 class="size-9" />
+                </div>
+
+                <button
+                  type="button"
+                  :aria-label="t('common.playAlbum')"
+                  class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
+                  @click.stop="playerStore.play(album.uri, album.uri)"
+                >
+                  <Play class="size-4 fill-current ml-0.5" />
+                </button>
+              </div>
+
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-foreground truncate">
+                  {{ album.name }}
+                </p>
+                <p class="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
+                  <span v-if="album.year">{{ album.year }}</span>
+                  <span v-else>{{ t('common.album') }}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </section>

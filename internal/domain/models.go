@@ -39,8 +39,9 @@ type Track struct {
 	Name       string   `json:"name"`
 	Artists    []Artist `json:"artists"`
 	Album      Album    `json:"album"`
-	DurationMs int64    `json:"durationMs"`
-	Explicit   bool     `json:"explicit"`
+	DurationMs  int64    `json:"durationMs"`
+	Explicit    bool     `json:"explicit"`
+	QueueSource string   `json:"queueSource,omitempty"`
 }
 
 type Playlist struct {
@@ -78,8 +79,9 @@ type PlayerState struct {
 	DurationMs  int64          `json:"durationMs"`
 	UpdatedAtMs int64          `json:"updatedAtMs"`
 	Volume      int            `json:"volume"`
-	Shuffle     bool           `json:"shuffle"`
-	Repeat      RepeatMode     `json:"repeat"`
+	Shuffle      bool           `json:"shuffle"`
+	SmartShuffle bool           `json:"smartShuffle"`
+	Repeat       RepeatMode     `json:"repeat"`
 	DeviceName  string         `json:"deviceName"`
 }
 
@@ -117,8 +119,9 @@ type AppSettings struct {
 	InitialVolume       int    `json:"initialVolume"`
 	SoloistPath         string `json:"soloistPath"`
 	ImageSize           string `json:"imageSize"`
-	AudioBackend        string `json:"audioBackend"`
 	Language            string `json:"language"`
+	SpotifyClientID     string `json:"spotifyClientId"`
+	OAuthRedirectPort   int    `json:"oauthRedirectPort"`
 }
 
 type SoloistInfo struct {
@@ -134,8 +137,8 @@ func DefaultAppSettings() AppSettings {
 		VolumeNormalization: "auto",
 		InitialVolume:       50,
 		ImageSize:           "medium",
-		AudioBackend:        "soloist",
 		Language:            "auto",
+		OAuthRedirectPort:   8888,
 	}
 }
 
@@ -144,15 +147,4 @@ type AuthStatus struct {
 	Username      string `json:"username,omitempty"`
 	DisplayName   string `json:"displayName,omitempty"`
 	IsPremium     bool   `json:"isPremium"`
-}
-
-type Credentials struct {
-	Username string `json:"username"`
-	AuthData []byte `json:"authData"`
-}
-
-type DeviceAuthInfo struct {
-	URL       string `json:"url"`
-	Code      string `json:"code"`
-	ExpiresAt string `json:"expiresAt"`
 }

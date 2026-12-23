@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
-import { ScrollArea } from '~/components/ui/scroll-area'
 import { Separator } from '~/components/ui/separator'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { SidebarFilter } from '~/stores/library'
@@ -92,7 +91,7 @@ const emptyLabel = computed(() => {
       </button>
     </div>
 
-    <ScrollArea class="flex-1 min-h-0 px-2 pb-2">
+    <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden track-scroll px-2 pb-2">
       <div class="flex flex-col gap-0.5 pr-1">
         <template v-if="showLiked">
           <button
@@ -261,6 +260,6 @@ const emptyLabel = computed(() => {
           </p>
         </template>
       </div>
-    </ScrollArea>
+    </div>
   </aside>
 </template>

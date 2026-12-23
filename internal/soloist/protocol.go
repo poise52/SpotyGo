@@ -36,8 +36,9 @@ type wsPositionSync struct {
 }
 
 type wsOptions struct {
-	Shuffle bool   `json:"shuffle"`
-	Repeat  string `json:"repeat"`
+	Shuffle bool              `json:"shuffle"`
+	Repeat  string            `json:"repeat"`
+	Modes   map[string]string `json:"modes"`
 }
 
 type wsOptionsChanged struct {
@@ -65,6 +66,12 @@ type wsQueueChanged struct {
 
 type wsContextChanged struct {
 	Context wsContext `json:"context"`
+}
+
+type wsCommandResult struct {
+	Command string `json:"command"`
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
 }
 
 type wsPlaybackState struct {
@@ -213,9 +220,11 @@ func mapQueueEntries(entries []wsQueueEntry, fallback map[string]domain.Track) [
 		}
 		if track.Name == "" {
 			if prev, ok := fallback[track.URI]; ok && prev.Name != "" {
-				track = &prev
+				copied := prev
+				track = &copied
 			}
 		}
+		track.QueueSource = entry.Source
 		out = append(out, *track)
 	}
 	return out

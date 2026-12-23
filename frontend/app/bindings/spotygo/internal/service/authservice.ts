@@ -15,26 +15,18 @@ export function GetStatus(): $CancellablePromise<domain$0.AuthStatus> {
     });
 }
 
+export function LoginPKCE(clientID: string): $CancellablePromise<domain$0.AuthStatus> {
+    return $Call.ByID(916336199, clientID).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
 export function Logout(): $CancellablePromise<void> {
     return $Call.ByID(4275166599);
 }
 
 export function OpenExternalURL(url: string): $CancellablePromise<void> {
     return $Call.ByID(291622523, url);
-}
-
-export function RestoreSession(): $CancellablePromise<domain$0.AuthStatus> {
-    return $Call.ByID(2844972119).then(($result: any) => {
-        return $$createType0($result);
-    });
-}
-
-export function StartDeviceAuth(): $CancellablePromise<void> {
-    return $Call.ByID(3877213859);
-}
-
-export function StartZeroconf(): $CancellablePromise<void> {
-    return $Call.ByID(3398818023);
 }
 
 // Private type creation functions

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from '@lucide/vue'
+import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, XCircle } from '@lucide/vue'
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
+import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -24,15 +25,19 @@ const emit = defineEmits<{
 const settingsStore = useSettingsStore()
 const { t } = useI18n()
 
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
+
 const draft = reactive({
   language: 'auto',
+  spotifyClientId: '',
+  oauthRedirectPort: 8888,
   audioDevice: '',
   exclusiveAudio: false,
   volumeNormalization: 'auto',
   initialVolume: 50,
   soloistPath: '',
   imageSize: 'medium',
-  audioBackend: 'soloist',
 })
 
 const languageOptions = computed(() => [
@@ -55,6 +60,10 @@ const imageSizeOptions = computed(() => [
   { value: 'large', label: t('settings.coverLarge') },
 ])
 
+const draftRedirectUri = computed(
+  () => `http://127.0.0.1:${draft.oauthRedirectPort || 8888}/callback`,
+)
+
 const audioDeviceLabel = computed(() =>
   settingsStore.isMac ? t('settings.audioDeviceMac') : t('settings.audioDeviceOther'),
 )
@@ -70,13 +79,14 @@ const soloistPathPlaceholder = computed(() =>
 function syncDraftFromStore() {
   const s = settingsStore.settings
   draft.language = s.language || 'auto'
+  draft.spotifyClientId = s.spotifyClientId || ''
+  draft.oauthRedirectPort = s.oauthRedirectPort || 8888
   draft.audioDevice = s.audioDevice || ''
   draft.exclusiveAudio = Boolean(s.exclusiveAudio)
   draft.volumeNormalization = s.volumeNormalization || 'auto'
   draft.initialVolume = typeof s.initialVolume === 'number' ? s.initialVolume : 50
   draft.soloistPath = s.soloistPath || ''
   draft.imageSize = s.imageSize || 'medium'
-  draft.audioBackend = s.audioBackend || 'soloist'
 }
 
 watch(
@@ -87,6 +97,10 @@ watch(
     syncDraftFromStore()
   },
 )
+
+onUnmounted(() => {
+  if (copiedTimer) clearTimeout(copiedTimer)
+})
 
 const availableAudioDevices = computed(() => {
   const list = [...(settingsStore.soloistInfo.audioDevices ?? [])]
@@ -122,17 +136,34 @@ function onInitialVolumeChange(values: number[] | undefined) {
   draft.initialVolume = Math.max(0, Math.min(100, Math.round(next)))
 }
 
+async function copyRedirectUri() {
+  try {
+    await navigator.clipboard.writeText(draftRedirectUri.value)
+    copied.value = true
+    toast.success(t('settings.redirectUriCopied'))
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copied.value = false
+    }, 1800)
+  } catch {
+    toast.error(t('common.copyFailed'))
+  }
+}
+
 async function handleSave() {
+  const port = Number(draft.oauthRedirectPort)
+  const normalizedPort = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 8888
   const ok = await settingsStore.save(
     new AppSettings({
       language: draft.language || 'auto',
+      spotifyClientId: draft.spotifyClientId.trim(),
+      oauthRedirectPort: normalizedPort,
       audioDevice: draft.audioDevice,
       exclusiveAudio: draft.exclusiveAudio,
       volumeNormalization: draft.volumeNormalization,
       initialVolume: draft.initialVolume,
       soloistPath: draft.soloistPath.trim(),
       imageSize: draft.imageSize,
-      audioBackend: draft.audioBackend,
     }),
   )
   if (ok) {
@@ -184,34 +215,59 @@ async function handleSave() {
           </div>
         </div>
 
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-2.5">
           <span class="text-xs font-semibold text-foreground">
-            {{ t('settings.audioBackend') }}
+            {{ t('settings.webApiSection') }}
           </span>
-          <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-secondary p-1">
+
+          <div class="grid grid-cols-[1fr_112px] gap-2">
+            <div class="flex flex-col gap-1">
+              <label for="settings-client-id" class="text-[11px] text-muted-foreground">
+                {{ t('settings.clientIdLabel') }}
+              </label>
+              <input
+                id="settings-client-id"
+                v-model="draft.spotifyClientId"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :placeholder="t('settings.clientIdPlaceholder')"
+                class="w-full h-9 rounded-md bg-secondary border border-input px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              >
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="settings-redirect-port" class="text-[11px] text-muted-foreground">
+                {{ t('settings.redirectUriPort') }}
+              </label>
+              <input
+                id="settings-redirect-port"
+                v-model.number="draft.oauthRedirectPort"
+                type="number"
+                min="1024"
+                max="65535"
+                class="w-full h-9 rounded-md bg-secondary border border-input px-3 text-sm text-foreground tabular-nums outline-none"
+              >
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 rounded-md bg-secondary/60 px-3 py-2">
+            <div class="min-w-0 flex-1">
+              <span class="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {{ t('settings.redirectUriLabel') }}
+              </span>
+              <code class="block text-xs text-foreground truncate select-all">
+                {{ draftRedirectUri }}
+              </code>
+            </div>
             <button
               type="button"
-              :class="[
-                'h-8 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                draft.audioBackend === 'soloist'
-                  ? 'bg-card text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              ]"
-              @click="draft.audioBackend = 'soloist'"
+              :aria-label="t('settings.copyRedirectUri')"
+              class="size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
+              @click="copyRedirectUri"
             >
-              Soloist
-            </button>
-            <button
-              type="button"
-              :class="[
-                'h-8 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                draft.audioBackend === 'go-librespot'
-                  ? 'bg-card text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              ]"
-              @click="draft.audioBackend = 'go-librespot'"
-            >
-              go-librespot
+              <Check v-if="copied" class="size-3.5 text-primary" />
+              <Copy v-else class="size-3.5" />
             </button>
           </div>
         </div>

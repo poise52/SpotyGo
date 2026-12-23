@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Heart,
   Laptop,
   ListOrdered,
@@ -15,7 +17,9 @@ import {
   SkipBack,
   SkipForward,
   Smartphone,
+  Sparkles,
   Speaker,
+  SquarePlay,
   Tv,
   Users,
   Volume1,
@@ -51,6 +55,12 @@ function onVolumeChange(values: number[] | undefined) {
   playerStore.setVolume(next)
 }
 
+function onVolumeCommit(values: number[] | undefined) {
+  const next = values?.[0]
+  if (next === undefined) return
+  void playerStore.commitVolume(next)
+}
+
 function onDevicesOpenChange(open: boolean) {
   devicesOpen.value = open
   if (open) {
@@ -73,7 +83,7 @@ function openCurrentAlbum() {
 }
 
 function openQueuePanel() {
-  playerStore.queueOpen = true
+  playerStore.openQueue()
 }
 
 async function selectDevice(deviceId: string) {
@@ -87,19 +97,30 @@ async function selectDevice(deviceId: string) {
     <div class="h-[84px] px-4 flex items-center justify-between gap-4">
       <TrackContextMenu v-if="playerStore.currentTrack" :track="playerStore.currentTrack">
         <div class="w-[30%] min-w-[210px] flex items-center gap-3">
-          <img
-            v-if="playerStore.currentTrack.album?.imageUrl"
-            :src="playerStore.currentTrack.album.imageUrl"
-            :alt="playerStore.currentTrack.name"
-            class="size-14 rounded-md object-cover shrink-0 bg-card"
-            decoding="async"
+          <button
+            type="button"
+            :aria-label="t('player.nowPlayingView')"
+            class="relative size-14 rounded-md overflow-hidden shrink-0 bg-card group cursor-pointer"
+            @click="playerStore.toggleNowPlaying()"
           >
-          <div
-            v-else
-            class="size-14 rounded-md bg-card text-muted-foreground flex items-center justify-center shrink-0"
-          >
-            <Music2 class="size-5" />
-          </div>
+            <img
+              v-if="playerStore.currentTrack.album?.imageUrl"
+              :src="playerStore.currentTrack.album.imageUrl"
+              :alt="playerStore.currentTrack.name"
+              class="size-full object-cover"
+              decoding="async"
+            >
+            <div
+              v-else
+              class="size-full text-muted-foreground flex items-center justify-center"
+            >
+              <Music2 class="size-5" />
+            </div>
+            <span class="absolute top-1 right-1 size-5 rounded-full bg-black/65 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
+              <ChevronDown v-if="playerStore.nowPlayingOpen" class="size-3.5" />
+              <ChevronUp v-else class="size-3.5" />
+            </span>
+          </button>
 
           <div class="min-w-0 flex-1">
             <button
@@ -167,18 +188,23 @@ async function selectDevice(deviceId: string) {
         <div class="flex items-center gap-4">
           <button
             type="button"
-            :aria-label="t('player.shuffle')"
+            :aria-label="playerStore.isSmartShuffle ? t('player.smartShuffle') : t('player.shuffle')"
+            :title="playerStore.isSmartShuffle ? t('player.smartShuffle') : t('player.shuffle')"
             :class="[
               'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
-              playerStore.state.shuffle
+              playerStore.state.shuffle || playerStore.isSmartShuffle
                 ? 'text-primary'
                 : 'text-muted-foreground hover:text-foreground',
             ]"
             @click="playerStore.toggleShuffle()"
           >
             <Shuffle class="size-4" />
+            <Sparkles
+              v-if="playerStore.isSmartShuffle"
+              class="size-2.5 text-primary absolute top-1 right-0.5"
+            />
             <span
-              v-if="playerStore.state.shuffle"
+              v-if="playerStore.state.shuffle || playerStore.isSmartShuffle"
               class="absolute bottom-0.5 size-1 rounded-full bg-primary"
             />
           </button>
@@ -254,6 +280,24 @@ async function selectDevice(deviceId: string) {
       </div>
 
       <div class="w-[30%] min-w-[200px] flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          :aria-label="t('player.nowPlayingView')"
+          :class="[
+            'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+            playerStore.nowPlayingOpen
+              ? 'text-primary'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
+          @click="playerStore.toggleNowPlaying()"
+        >
+          <SquarePlay class="size-4" />
+          <span
+            v-if="playerStore.nowPlayingOpen"
+            class="absolute bottom-0.5 size-1 rounded-full bg-primary"
+          />
+        </button>
+
         <button
           type="button"
           :aria-label="t('player.queue')"
@@ -376,6 +420,7 @@ async function selectDevice(deviceId: string) {
           :step="1"
           class="w-24 cursor-pointer [&_[data-slot=slider-track]]:h-1 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-thumb]]:opacity-0 hover:[&_[data-slot=slider-thumb]]:opacity-100 focus-within:[&_[data-slot=slider-thumb]]:opacity-100 [&_[data-slot=slider-range]]:bg-foreground hover:[&_[data-slot=slider-range]]:bg-primary"
           @update:model-value="onVolumeChange"
+          @value-commit="onVolumeCommit"
         />
       </div>
     </div>

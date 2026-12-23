@@ -1,0 +1,61 @@
+version: 3
+project:
+  name: spotygo
+  product_name: SpotyGo
+  identifier: com.spotygo.app
+  version: 0.1.0
+  company: SpotyGo
+  description: Minimalist Spotify desktop client
+  binary_name: SpotyGo
+  icon: build/appicon.png
+frontend:
+  directory: frontend
+  install: [bun, install, --frozen-lockfile]
+  build: [bun, run, generate]
+  dev: [bun, run, dev]
+  output: frontend/dist
+  bindings:
+    typescript: true
+    interfaces: false
+    output: app/bindings
+build:
+  output: bin
+  trim_path: true
+  strip: true
+dev:
+  debounce_ms: 500
+  log_level: info
+  watch: ["**/*.go", "frontend/app/**"]
+  exclude: ["bin/**", "frontend/node_modules/**", "frontend/dist/**", "frontend/.nuxt/**"]
+  use_git_ignore: true
+darwin:
+  minimum_version: "12.0"
+targets:
+  darwin/arm64:
+    tags: [purego]
+    environment:
+      CGO_ENABLED: "0"
+  darwin/amd64:
+    tags: [purego]
+    environment:
+      CGO_ENABLED: "0"
+  windows/amd64:
+    environment:
+      CGO_ENABLED: "0"
+  linux/amd64:
+    tags: [purego]
+    environment:
+      CGO_ENABLED: "0"
+profiles:
+  release-macos:
+    targets:
+      darwin/arm64:
+        formats: [dmg]
+  release-windows:
+    targets:
+      windows/amd64:
+        formats: [nsis]
+  release-linux:
+    targets:
+      linux/amd64:
+        formats: [appimage]

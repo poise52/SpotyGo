@@ -1,152 +1,252 @@
 package api
 
 import (
+	"strconv"
 	"strings"
 
-	"github.com/devgianlu/go-librespot/daemon"
 	"spotygo/internal/domain"
 )
 
-func mapPlaylists(items []daemon.ApiLibraryPlaylist) []domain.Playlist {
-	out := make([]domain.Playlist, 0, len(items))
-	for _, p := range items {
-		out = append(out, domain.Playlist{
-			ID:          extractID(p.Uri),
-			URI:         p.Uri,
-			Name:        p.Name,
-			Description: p.Description,
-			ImageURL:    derefString(p.ImageUrl),
-			Owner:       p.OwnerUsername,
-			TrackCount:  int(p.Length),
-			CanEdit:     p.CanEdit,
-		})
-	}
-	return out
+type spImage struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
-func mapApiTrack(t *daemon.ApiTrack) domain.Track {
-	return domain.Track{
-		ID:      extractID(t.Uri),
-		URI:     t.Uri,
-		Name:    t.Name,
-		Artists: mapArtistPairs(t.ArtistNames, t.ArtistUris),
-		Album: domain.Album{
-			ID:       extractID(t.AlbumUri),
-			URI:      t.AlbumUri,
-			Name:     t.AlbumName,
-			ImageURL: derefString(t.AlbumCoverUrl),
-		},
-		DurationMs: int64(t.Duration),
+type spOwner struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+type spPlaylist struct {
+	ID            string    `json:"id"`
+	URI           string    `json:"uri"`
+	Name          string    `json:"name"`
+	Description   string    `json:"description"`
+	Images        []spImage `json:"images"`
+	Owner         spOwner   `json:"owner"`
+	Collaborative bool      `json:"collaborative"`
+	Items         struct {
+		Total int `json:"total"`
+	} `json:"items"`
+	Tracks struct {
+		Total int `json:"total"`
+	} `json:"tracks"`
+}
+
+type spArtist struct {
+	ID     string    `json:"id"`
+	URI    string    `json:"uri"`
+	Name   string    `json:"name"`
+	Images []spImage `json:"images"`
+}
+
+type spAlbum struct {
+	ID          string     `json:"id"`
+	URI         string     `json:"uri"`
+	Name        string     `json:"name"`
+	Images      []spImage  `json:"images"`
+	Artists     []spArtist `json:"artists"`
+	ReleaseDate string     `json:"release_date"`
+}
+
+type spTrack struct {
+	ID         string     `json:"id"`
+	URI        string     `json:"uri"`
+	Name       string     `json:"name"`
+	Artists    []spArtist `json:"artists"`
+	Album      spAlbum    `json:"album"`
+	DurationMs int64      `json:"duration_ms"`
+	Explicit   bool       `json:"explicit"`
+	IsLocal    bool       `json:"is_local"`
+}
+
+type spDevice struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	IsActive      bool   `json:"is_active"`
+	VolumePercent *int   `json:"volume_percent"`
+}
+
+func mapWebPlaylist(p spPlaylist, currentUserID, imageSize string) domain.Playlist {
+	owner := strings.TrimSpace(p.Owner.DisplayName)
+	if owner == "" {
+		owner = p.Owner.ID
+	}
+	id := p.ID
+	if id == "" {
+		id = extractID(p.URI)
+	}
+	uri := p.URI
+	if uri == "" && id != "" {
+		uri = "spotify:playlist:" + id
+	}
+	canEdit := p.Collaborative || (currentUserID != "" && p.Owner.ID == currentUserID)
+	trackCount := p.Items.Total
+	if trackCount == 0 {
+		trackCount = p.Tracks.Total
+	}
+	return domain.Playlist{
+		ID:          id,
+		URI:         uri,
+		Name:        p.Name,
+		Description: p.Description,
+		ImageURL:    pickSpotifyImage(p.Images, imageSize),
+		Owner:       owner,
+		TrackCount:  trackCount,
+		CanEdit:     canEdit,
 	}
 }
 
-func mapSearchTrack(t daemon.ApiSearchTrack) domain.Track {
-	return domain.Track{
-		ID:      extractID(t.Uri),
-		URI:     t.Uri,
-		Name:    t.Name,
-		Artists: mapArtistPairs(t.ArtistNames, t.ArtistUris),
-		Album: domain.Album{
-			ID:       extractID(t.AlbumUri),
-			URI:      t.AlbumUri,
-			Name:     t.AlbumName,
-			ImageURL: derefString(t.AlbumCoverUrl),
-		},
-		DurationMs: int64(t.Duration),
+func mapWebArtist(a spArtist, imageSize string) domain.Artist {
+	id := a.ID
+	if id == "" {
+		id = extractID(a.URI)
 	}
-}
-
-func mapAlbum(a daemon.ApiLibraryAlbum) domain.Album {
-	artists := make([]domain.Artist, 0, len(a.ArtistNames))
-	for _, name := range a.ArtistNames {
-		artists = append(artists, domain.Artist{Name: name})
+	uri := a.URI
+	if uri == "" && id != "" {
+		uri = "spotify:artist:" + id
 	}
-	return domain.Album{
-		ID:       extractID(a.Uri),
-		URI:      a.Uri,
-		Name:     a.Name,
-		ImageURL: derefString(a.ImageUrl),
-		Artists:  artists,
-		Year:     a.Year,
-	}
-}
-
-func mapAlbums(items []daemon.ApiLibraryAlbum) []domain.Album {
-	out := make([]domain.Album, 0, len(items))
-	for _, a := range items {
-		out = append(out, mapAlbum(a))
-	}
-	return out
-}
-
-func mapArtist(a daemon.ApiLibraryArtist) domain.Artist {
 	return domain.Artist{
-		ID:       extractID(a.Uri),
-		URI:      a.Uri,
+		ID:       id,
+		URI:      uri,
 		Name:     a.Name,
-		ImageURL: derefString(a.ImageUrl),
+		ImageURL: pickSpotifyImage(a.Images, imageSize),
 	}
 }
 
-func mapArtists(items []daemon.ApiLibraryArtist) []domain.Artist {
+func mapWebArtists(items []spArtist, imageSize string) []domain.Artist {
 	out := make([]domain.Artist, 0, len(items))
 	for _, a := range items {
-		out = append(out, mapArtist(a))
+		out = append(out, mapWebArtist(a, imageSize))
 	}
 	return out
 }
 
-func mapConnectDevices(items []daemon.ApiConnectDevice) []domain.ConnectDevice {
+func mapWebAlbum(a spAlbum, imageSize string) domain.Album {
+	id := a.ID
+	if id == "" {
+		id = extractID(a.URI)
+	}
+	uri := a.URI
+	if uri == "" && id != "" {
+		uri = "spotify:album:" + id
+	}
+	return domain.Album{
+		ID:       id,
+		URI:      uri,
+		Name:     a.Name,
+		ImageURL: pickSpotifyImage(a.Images, imageSize),
+		Artists:  mapWebArtists(a.Artists, imageSize),
+		Year:     parseReleaseYear(a.ReleaseDate),
+	}
+}
+
+func mapWebTrack(t spTrack, fallbackAlbum *domain.Album, imageSize string) domain.Track {
+	id := t.ID
+	if id == "" {
+		id = extractID(t.URI)
+	}
+	uri := t.URI
+	if uri == "" && id != "" {
+		uri = "spotify:track:" + id
+	}
+	album := mapWebAlbum(t.Album, imageSize)
+	if fallbackAlbum != nil && album.ID == "" {
+		album = *fallbackAlbum
+	}
+	return domain.Track{
+		ID:         id,
+		URI:        uri,
+		Name:       t.Name,
+		Artists:    mapWebArtists(t.Artists, imageSize),
+		Album:      album,
+		DurationMs: t.DurationMs,
+		Explicit:   t.Explicit,
+	}
+}
+
+func mapWebDevices(items []spDevice) []domain.ConnectDevice {
 	out := make([]domain.ConnectDevice, 0, len(items))
 	for _, d := range items {
+		vol := 0
+		if d.VolumePercent != nil {
+			vol = *d.VolumePercent
+		}
+		if vol < 0 {
+			vol = 0
+		}
+		if vol > 100 {
+			vol = 100
+		}
 		out = append(out, domain.ConnectDevice{
-			ID:       d.Id,
+			ID:       d.ID,
 			Name:     d.Name,
-			Type:     d.Type,
+			Type:     strings.ToLower(d.Type),
 			IsActive: d.IsActive,
-			Volume:   normalizeConnectVolume(d.Volume),
+			Volume:   vol,
 		})
 	}
 	return out
 }
 
-func normalizeConnectVolume(v int32) int {
-	if v <= 0 {
-		return 0
+func pickSpotifyImage(images []spImage, preferredSize string) string {
+	if len(images) == 0 {
+		return ""
 	}
-	if v >= 65535 {
-		return 100
+	if len(images) == 1 {
+		return images[0].URL
 	}
-	return int((int64(v)*100 + 32767) / 65535)
+
+	target := 300
+	switch preferredSize {
+	case "small":
+		target = 64
+	case "large":
+		target = 640
+	}
+
+	bestURL := images[0].URL
+	bestDiff := -1
+	for _, img := range images {
+		if img.URL == "" {
+			continue
+		}
+		dim := max(img.Width, img.Height)
+		if dim == 0 {
+			if bestURL == "" {
+				bestURL = img.URL
+			}
+			continue
+		}
+		diff := dim - target
+		if diff < 0 {
+			diff = -diff
+		}
+		if bestDiff == -1 || diff < bestDiff {
+			bestDiff = diff
+			bestURL = img.URL
+		}
+	}
+	return bestURL
 }
 
-func mapArtistPairs(names, uris []string) []domain.Artist {
-	artists := make([]domain.Artist, 0, len(names))
-	for i, name := range names {
-		uri := ""
-		if i < len(uris) {
-			uri = uris[i]
-		}
-		artists = append(artists, domain.Artist{
-			ID:   extractID(uri),
-			URI:  uri,
-			Name: name,
-		})
+func parseReleaseYear(releaseDate string) int {
+	if len(releaseDate) < 4 {
+		return 0
 	}
-	return artists
+	year, err := strconv.Atoi(releaseDate[:4])
+	if err != nil {
+		return 0
+	}
+	return year
 }
 
 func extractID(uri string) string {
-	parts := strings.Split(uri, ":")
+	parts := strings.Split(strings.TrimSpace(uri), ":")
 	if len(parts) == 0 {
 		return ""
 	}
 	return parts[len(parts)-1]
-}
-
-func derefString(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }

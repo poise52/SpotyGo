@@ -38,8 +38,20 @@ func (s *LibraryService) GetAlbumTracks(ctx context.Context, albumURI string, of
 	return s.provider.GetAlbumTracks(ctx, albumURI, offset, limit)
 }
 
+func (s *LibraryService) GetArtist(ctx context.Context, artistURI string) (domain.Artist, error) {
+	return s.provider.GetArtist(ctx, artistURI)
+}
+
+func (s *LibraryService) GetArtistAlbums(ctx context.Context, artistURI string, limit int) ([]domain.Album, error) {
+	return s.provider.GetArtistAlbums(ctx, artistURI, limit)
+}
+
 func (s *LibraryService) GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (domain.TrackPage, error) {
 	return s.provider.GetArtistTracks(ctx, artistURI, offset, limit)
+}
+
+func (s *LibraryService) GetRecentlyPlayed(ctx context.Context, limit int) ([]domain.Track, error) {
+	return s.provider.GetRecentlyPlayed(ctx, limit)
 }
 
 func (s *LibraryService) GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error) {

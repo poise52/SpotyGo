@@ -32,8 +32,9 @@ export const useSettingsStore = defineStore('settings', () => {
       initialVolume: 50,
       soloistPath: '',
       imageSize: 'medium',
-      audioBackend: 'soloist',
       language: 'auto',
+      spotifyClientId: '',
+      oauthRedirectPort: 8888,
     }),
   )
   const soloistInfo = ref<SoloistInfo>(
@@ -52,6 +53,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const isMac = computed(() => platform.value === 'darwin')
   const isWindows = computed(() => platform.value === 'windows')
+  const redirectUri = computed(
+    () => `http://127.0.0.1:${settings.value.oauthRedirectPort || 8888}/callback`,
+  )
 
   async function loadPlatform() {
     if (platformLoaded.value) return
@@ -88,7 +92,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function save(next: AppSettings): Promise<boolean> {
+  async function save(next: AppSettings, silent = false): Promise<boolean> {
     saving.value = true
     try {
       const payload = AppSettings.createFrom({
@@ -98,8 +102,9 @@ export const useSettingsStore = defineStore('settings', () => {
         initialVolume: next.initialVolume,
         soloistPath: next.soloistPath,
         imageSize: next.imageSize,
-        audioBackend: next.audioBackend,
         language: next.language || 'auto',
+        spotifyClientId: next.spotifyClientId?.trim() ?? '',
+        oauthRedirectPort: next.oauthRedirectPort || 8888,
       })
       settings.value = await SettingsService.SaveSettings(payload)
       try {
@@ -107,14 +112,18 @@ export const useSettingsStore = defineStore('settings', () => {
       } catch {
         void 0
       }
-      toast.success(translate(resolveLocale(settings.value.language), 'toast.settingsSaved'))
+      if (!silent) {
+        toast.success(translate(resolveLocale(settings.value.language), 'toast.settingsSaved'))
+      }
       return true
     } catch (err) {
-      toast.error(
-        translate(resolveLocale(settings.value.language), 'toast.saveSettingsFailed', {
-          err: String(err),
-        }),
-      )
+      if (!silent) {
+        toast.error(
+          translate(resolveLocale(settings.value.language), 'toast.saveSettingsFailed', {
+            err: String(err),
+          }),
+        )
+      }
       return false
     } finally {
       saving.value = false
@@ -127,6 +136,7 @@ export const useSettingsStore = defineStore('settings', () => {
     platform,
     isMac,
     isWindows,
+    redirectUri,
     loading,
     saving,
     loadPlatform,

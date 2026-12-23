@@ -1,115 +1,105 @@
 # SpotyGo
 
-**[Русский](README.ru.md)** · [Quick Start](#quick-start--how-to-connect) · [Build from Source](#build-from-source) · [Architecture](#architecture)
+**[Русский](README.ru.md)** · [Quick Start](#quick-start--how-to-connect) · [Build & Package](#build--package) · [Architecture](#architecture)
 
-A lightweight, fast, **music-only** desktop Spotify client built with **Go**, **Wails v3**, **Nuxt 4 SPA**, and **shadcn-vue**.
+A lightweight, fast, **music-only**, **100% pure-Go zero-CGO** desktop Spotify client built with **Go**, **Wails v3.1 (`purego`)**, **Nuxt 4 SPA**, and **shadcn-vue**.
 
-SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in favor of instant startup, tight memory budgets (~200–220 MB vs ~950 MB for the official Spotify desktop app — **~4.4x lower RAM**), and a crisp obsidian split-panel interface inspired by Spotify Desktop.
+SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in favor of instant startup, tiny native binaries, tight memory budgets (`debug.SetMemoryLimit(20 << 20)` + virtualized track tables), and a crisp obsidian split-panel interface inspired by Spotify Desktop.
 
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-1db954)
 ![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)
+![Zero CGO](https://img.shields.io/badge/CGO-disabled%20(purego)-1db954)
 ![Wails](https://img.shields.io/badge/Wails-v3.1.0-DF0000)
 
 ## Highlights
 
-- **Two-Tunnel Audio Architecture**
-  - **Spotify Soloist** (recommended): official DRM and **Lossless 24-bit/44.1 kHz** playback over a local WebSocket tunnel.
-  - **go-librespot** (`v0.10.8`): instant library, search, context resolution, likes, playlist editing, and optional built-in audio fallback (`audio-toolbox` on macOS, `wasapi` on Windows, `pulseaudio` on Linux).
-- **Full Jam Support**: live queue sync (`upcoming` + `previous` via `queue_changed` with context-track fallback), participant list, shareable invite link + pure-SVG QR code, host playback-control toggle, and leave/end actions.
+- **100% Pure Go Zero-CGO Architecture**
+  - **Spotify Web API + OAuth 2.0 PKCE (`S256`)**: instant library, playlists, albums, artists, search (single request), likes, playlist editing, recently played, Track Radio, and Spotify Connect device switching with zero C dependencies (`go-librespot`, `flac`, `vorbis`, `ogg`, `mpg123`, `protobuf` completely removed).
+  - **Spotify Soloist**: official DRM and **Lossless 24-bit/44.1 kHz** audio playback over a local loopback WebSocket tunnel.
+- **Full Jam Support**: live queue sync (`upcoming` + `previous` via `queue_changed` + `get_state`/`get_queue` snapshots), graceful `social-connect` session/participants/invite link + pure-SVG QR code support.
 - **Fast Navigation & Search**: `⌘K` / `Ctrl+K` command palette, full tabbed Search view (Tracks / Albums / Artists), Home view with 2×4 quick-access grid and music-only shelves, Back/Forward history stack, and dedicated Artist, Album, Playlist, Liked Songs, and Track Radio views.
 - **Right-Click Context Menu**: add/remove from editable playlists, like/unlike, add to queue, launch Track Radio, jump to Artist(s) or Album, and copy Spotify links/URIs.
-- **Low-Memory Engineering**: `debug.SetMemoryLimit(24 << 20)`, `debug.SetGCPercent(50)`, `MaxTracks: 150`, default `medium` cover art size, virtualized track tables (`@tanstack/vue-virtual`), `decoding="async"` images, and Nuxt `appManifest`/`payloadExtraction` disabled.
-- **Native System Integration**: macOS Now Playing, Linux MPRIS, Windows media controls, per-OS audio output device discovery, and Spotify Connect device switching.
-- **Bilingual UI (RU / EN)**: zero-dependency i18n with automatic system detection (`Auto` / `English` / `Русский`) that switches live without restarting playback.
+- **Low-Memory Engineering**: `debug.SetMemoryLimit(20 << 20)`, `debug.SetGCPercent(50)`, configurable cover quality (`small` / `medium` / `large`, default `medium`), virtualized track tables (`@tanstack/vue-virtual`), `decoding="async"` images, and Nuxt `appManifest`/`payloadExtraction` disabled.
+- **Bilingual UI (RU / EN)**: zero-dependency i18n with automatic system detection (`Auto` / `English` / `Русский`) that switches live without restarting Soloist.
 
 ## Quick Start & How to Connect
 
-### Step 1 — Set up Spotify Soloist (Recommended)
+### Step 1 — Create a Spotify App (Client ID)
 
-Soloist unlocks official Spotify DRM and Lossless playback across all Premium accounts (including accounts where third-party clients hit `AES key error code 1`).
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
+2. Under **Redirect URIs**, add:
+   ```text
+   http://127.0.0.1:8888/callback
+   ```
+   (If you change the port in **Settings**, use `http://127.0.0.1:<port>/callback`.)
+3. Copy your **Client ID** (no Client Secret is required — SpotyGo uses RFC 8252 OAuth 2.0 PKCE with `S256`).
+
+### Step 2 — Set up Spotify Soloist (Audio Engine)
+
+Soloist unlocks official Spotify DRM and Lossless playback across all Premium accounts.
 
 1. Obtain your personal **Soloist API Key** from the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
 2. Download the **Soloist** binary for your platform (macOS ARM64 / Windows / Linux).
-3. Configure your API key once:
+3. Save your API key once:
    ```bash
    soloist setup-api-key
    ```
-   Paste your key on stdin and confirm.
-4. Place the binary in one of the auto-detected locations (or set a custom path in **Settings** or `SPOTYGO_SOLOIST_BIN`):
+4. Place the binary in one of the auto-detected locations (or configure a custom path in **Settings** / `SPOTYGO_SOLOIST_BIN`):
    - **macOS / Linux**: `~/.local/bin/soloist`, `/usr/local/bin/soloist`, next to the `SpotyGo` executable, or anywhere in `PATH`.
    - **Windows**: `%LOCALAPPDATA%\SpotyGo\soloist.exe`, `%USERPROFILE%\.local\bin\soloist.exe`, next to `SpotyGo.exe`, or anywhere in `PATH`.
 5. Pair Soloist once via Spotify Connect:
    ```bash
    soloist --pair
    ```
-   Select the Soloist device inside the official Spotify app to cache credentials.
 
-### Step 2 — Sign in to SpotyGo
+### Step 3 — Sign in to SpotyGo
 
-Launch **SpotyGo** and sign in for library, search, and metadata access:
+Launch **SpotyGo**, paste your **Spotify Client ID** (or set `SPOTYGO_CLIENT_ID`), and click **Sign in with Spotify**. Your browser opens the Spotify consent page and redirects back to `http://127.0.0.1:8888/callback`. Tokens are stored atomically with `0600` permissions in your OS config directory.
 
-- **Device Auth (`spotify.com/pair`)** — recommended. SpotyGo displays a short pairing code and opens the browser.
-- **Zeroconf** — select `SpotyGo` in your official Spotify app on the same local network.
+## Build & Package
 
-### Alternative — Built-in `go-librespot` Audio Fallback
+No C compiler, Xcode audio libraries, `pkg-config`, `flac`, `vorbis`, `ogg`, `mpg123`, or MSYS2 required!
 
-If you have a legacy Premium account without the `AES key code 1` restriction and prefer not to run Soloist, open **Settings → Audio Backend** and select **`go-librespot`**. SpotyGo will switch playback cleanly to:
-
-- `audio-toolbox` on macOS
-- `wasapi` on Windows
-- `pulseaudio` on Linux
-
-## Build from Source
-
-Requires **Go 1.27+**, **Bun**, and **Wails v3 CLI**:
+Install **Go 1.27+**, **Bun**, and **Wails v3 CLI**:
 
 ```bash
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 ```
 
-### macOS (Apple Silicon / Intel)
+### macOS (Zero-CGO native)
 
 ```bash
-brew install pkgconf flac libogg libvorbis mpg123
 wails3 task bindings:generate
 cd frontend && bun install --frozen-lockfile && bun run generate && cd ..
-go build -tags production -o bin/SpotyGo .
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags production,purego -o bin/SpotyGo .
 ```
 
-### Arch Linux
+### Cross-compile Windows from macOS (Zero-CGO)
 
 ```bash
-sudo pacman -S --needed base-devel pkgconf gtk4 webkitgtk-6.0 flac libogg libvorbis mpg123 alsa-lib
-wails3 task bindings:generate
-cd frontend && bun install --frozen-lockfile && bun run generate && cd ..
-go build -tags production -o bin/SpotyGo .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -tags production -o bin/SpotyGo.exe .
 ```
 
-### Ubuntu / Debian (24.04+)
+### Linux (Ubuntu / Arch — runtime WebKitGTK 6.0 / GTK4 only)
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config \
-  libflac-dev libogg-dev libvorbis-dev libmpg123-dev libasound2-dev
 wails3 task bindings:generate
 cd frontend && bun install --frozen-lockfile && bun run generate && cd ..
-go build -tags production -o bin/SpotyGo .
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags production,purego -o bin/SpotyGo .
 ```
 
-### Windows 11 (MSYS2 MINGW64)
+### Wake Packaging (`wails.yaml`)
 
-Install [MSYS2](https://www.msys2.org/) and open the **MINGW64** shell:
+SpotyGo ships with a Wails v3.1 Wake manifest (`wails.yaml`) and app icon (`build/appicon.png`):
 
 ```bash
-pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf \
-  mingw-w64-x86_64-flac mingw-w64-x86_64-libogg mingw-w64-x86_64-libvorbis mingw-w64-x86_64-mpg123
-mkdir -p frontend/dist && touch frontend/dist/.gitkeep
-wails3 task bindings:generate
-cd frontend && bun install --frozen-lockfile && bun run generate && cd ..
-CGO_ENABLED=1 go build -tags production -o bin/SpotyGo.exe .
+WAILS_EXP_USE_WAKE=1 wails3 config check
+WAILS_EXP_USE_WAKE=1 wails3 build --profile release-macos
 ```
 
-For development with hot reload on any OS:
+Available profiles: `release-macos` (`bin/SpotyGo.dmg`), `release-windows` (`nsis`), and `release-linux` (`appimage`).
+
+For development with hot reload:
 
 ```bash
 wails3 task dev
@@ -120,15 +110,16 @@ wails3 task dev
 ```text
 SpotyGo/
 ├── main.go                         # Wails entrypoint + embedded frontend/dist
-├── Taskfile.yml                    # Build, dev, and TS binding generation tasks
-├── .github/workflows/build.yml     # CI matrix: macOS, Ubuntu, Windows
+├── wails.yaml                      # Wails v3.1 Wake config (purego + packaging)
+├── Taskfile.yml                    # Bindings & dev task shortcuts
+├── build/appicon.png               # 1024x1024 app icon
+├── .github/workflows/build.yml     # Zero-CGO CI matrix: macOS, Linux, Windows
 ├── internal/
 │   ├── domain/                     # Pure Go models, ports, and events (stdlib only)
-│   ├── storage/                    # Atomic 0600 JSON state & settings stores
+│   ├── storage/                    # Atomic 0600 JSON settings & OAuth token stores
 │   ├── soloist/                    # Soloist WebSocket engine + per-OS audio discovery
-│   ├── spotify/                    # go-librespot metadata/fallback engine
-│   ├── api/                        # Library, search, playlists, Connect & Jam client
-│   ├── service/                    # Wails-exposed Auth, Player, Library, Settings, System
+│   ├── api/                        # OAuth 2.0 PKCE + Spotify Web API + Jam client
+│   ├── service/                    # Wails services: Auth, Player, Library, Settings, System
 │   └── app/                        # Memory limits, wiring, event bus, window setup
 └── frontend/
     └── app/
@@ -149,12 +140,12 @@ SpotyGo/
 | `Enter` (in `⌘K`) | Open full Search results view |
 | `Right-Click` on track | Open context menu (playlist, like, queue, radio, share) |
 
-## Settings Storage
+## Local Storage
 
-Preferences are persisted atomically with `0600` permissions in your OS config directory:
+All files are written atomically with `0600` permissions:
 
-- **macOS**: `~/Library/Application Support/SpotyGo/settings.json`
-- **Linux**: `~/.config/SpotyGo/settings.json`
-- **Windows**: `%APPDATA%\SpotyGo\settings.json`
+- **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`)
+- **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`)
+- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`)
 
-Changing only the UI language applies immediately without restarting Soloist or the metadata daemon.
+Changing only the UI language or image quality applies live without restarting Soloist.

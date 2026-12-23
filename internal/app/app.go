@@ -12,7 +12,6 @@ import (
 	"spotygo/internal/domain"
 	"spotygo/internal/service"
 	"spotygo/internal/soloist"
-	"spotygo/internal/spotify"
 	"spotygo/internal/storage"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,7 +23,7 @@ const (
 )
 
 func Run(embeddedAssets fs.FS) error {
-	debug.SetMemoryLimit(24 << 20)
+	debug.SetMemoryLimit(20 << 20)
 	debug.SetGCPercent(50)
 
 	distFS, err := fs.Sub(embeddedAssets, "frontend/dist")
@@ -35,11 +34,6 @@ func Run(embeddedAssets fs.FS) error {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
-
-	store, err := storage.NewStateStore(AppName)
-	if err != nil {
-		return fmt.Errorf("init state store: %w", err)
-	}
 
 	settingsStore, err := storage.NewSettingsStore(AppName)
 	if err != nil {
@@ -52,73 +46,47 @@ func Run(embeddedAssets fs.FS) error {
 		initialSettings = domain.DefaultAppSettings()
 	}
 
+	tokenStore, err := storage.NewTokenStore(AppName)
+	if err != nil {
+		return fmt.Errorf("init token store: %w", err)
+	}
+
 	bus := newWailsEventBus()
-	metaEngine := spotify.NewMetadataEngine(logger, store, bus, "SpotyGo-Meta")
-	metaEngine.Configure(initialSettings)
+
+	authClient := api.NewAuthClient(tokenStore, bus)
+	authClient.Configure(initialSettings.SpotifyClientID, initialSettings.OAuthRedirectPort)
+
+	libraryClient := api.NewClient(authClient)
+	libraryClient.SetImageSize(initialSettings.ImageSize)
 
 	soloistEngine := soloist.NewEngine(logger, bus, AppName)
 	soloistEngine.Configure(initialSettings)
-
-	var playerEngine domain.PlayerEngine = metaEngine
-	if initialSettings.AudioBackend == "go-librespot" {
-		metaEngine.SetMetadataOnly(false)
-	} else if err := soloistEngine.Start(context.Background()); err != nil {
-		logger.Warn("soloist unavailable, falling back to go-librespot audio", "error", err)
-		metaEngine.SetMetadataOnly(false)
-	} else {
-		playerEngine = soloistEngine
+	if err := soloistEngine.Start(context.Background()); err != nil {
+		logger.Warn("soloist unavailable at startup", "error", err)
 	}
 
-	libraryClient := api.NewClient(metaEngine)
+	systemService := service.NewSystemService(AppName, AppVersion)
+	authService := service.NewAuthService(authClient)
+	playerService := service.NewPlayerService(soloistEngine, libraryClient)
 	libraryService := service.NewLibraryService(libraryClient)
 
-	systemService := service.NewSystemService(AppName, AppVersion)
-	authService := service.NewAuthService(metaEngine)
-	playerService := service.NewPlayerService(playerEngine, libraryClient)
-
 	applySettings := func(ctx context.Context, prev, next domain.AppSettings) error {
-		prevMetaOnly := metaEngine.IsMetadataOnly()
-		metaEngine.Configure(next)
+		authClient.Configure(next.SpotifyClientID, next.OAuthRedirectPort)
+		libraryClient.SetImageSize(next.ImageSize)
 		soloistEngine.Configure(next)
 
-		audioChanged := prev.AudioBackend != next.AudioBackend ||
-			prev.AudioDevice != next.AudioDevice ||
+		soloistChanged := prev.AudioDevice != next.AudioDevice ||
 			prev.ExclusiveAudio != next.ExclusiveAudio ||
 			prev.VolumeNormalization != next.VolumeNormalization ||
 			prev.InitialVolume != next.InitialVolume ||
 			prev.SoloistPath != next.SoloistPath
 
-		if !audioChanged && prev.ImageSize == next.ImageSize {
+		if !soloistChanged {
 			return nil
 		}
 
-		if next.AudioBackend == "go-librespot" {
-			if err := soloistEngine.Close(); err != nil {
-				logger.Warn("soloist shutdown error", "error", err)
-			}
-			metaEngine.SetMetadataOnly(false)
-			playerService.SetEngine(metaEngine)
-			if prev.ImageSize != next.ImageSize || prevMetaOnly || audioChanged {
-				if err := metaEngine.RestartIfRunning(ctx); err != nil {
-					return err
-				}
-			}
-			bus.Emit(domain.EventPlayerState, metaEngine.State())
-			return nil
-		}
-
-		if audioChanged || !soloistEngine.IsRunning() {
-			if err := soloistEngine.Restart(ctx, next); err != nil {
-				return err
-			}
-		}
-
-		metaEngine.SetMetadataOnly(true)
-		playerService.SetEngine(soloistEngine)
-		if prev.ImageSize != next.ImageSize || !prevMetaOnly {
-			if err := metaEngine.RestartIfRunning(ctx); err != nil {
-				return err
-			}
+		if err := soloistEngine.Restart(ctx, next); err != nil {
+			return err
 		}
 		bus.Emit(domain.EventPlayerState, soloistEngine.State())
 		return nil
@@ -148,18 +116,16 @@ func Run(embeddedAssets fs.FS) error {
 			if err := soloistEngine.Close(); err != nil {
 				logger.Warn("soloist shutdown error", "error", err)
 			}
-			if err := metaEngine.Close(); err != nil {
-				logger.Warn("metadata engine shutdown error", "error", err)
-			}
 		},
 	})
 
 	bus.SetApp(wailsApp)
+	authClient.SetURLOpener(wailsApp.Browser.OpenURL)
 	authService.SetURLOpener(wailsApp.Browser.OpenURL)
 
 	go func() {
-		if _, err := metaEngine.RestoreSession(context.Background()); err != nil {
-			logger.Warn("restore session failed", "error", err)
+		if _, err := authClient.RestoreSession(context.Background()); err != nil {
+			logger.Warn("restore oauth session failed", "error", err)
 		}
 	}()
 

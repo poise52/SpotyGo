@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/devgianlu/go-librespot/daemon"
 	"spotygo/internal/domain"
 )
 
@@ -40,18 +39,6 @@ type socialConnectSession struct {
 	IsSessionOwner   bool                  `json:"is_session_owner"`
 	Active           bool                  `json:"active"`
 	QueueOnlyMode    bool                  `json:"queue_only_mode"`
-}
-
-func (c *Client) getAccessToken(ctx context.Context) (string, error) {
-	raw, err := c.req.Request(ctx, daemon.ApiRequestTypeToken, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, ok := raw.(*daemon.ApiToken)
-	if !ok || resp == nil || resp.Token == "" {
-		return "", errors.New("empty spotify access token")
-	}
-	return resp.Token, nil
 }
 
 func (c *Client) fetchCurrentJam(ctx context.Context, token string) (*socialConnectSession, int, error) {
@@ -84,7 +71,7 @@ func (c *Client) fetchCurrentJam(ctx context.Context, token string) (*socialConn
 }
 
 func (c *Client) GetJamInfo(ctx context.Context) (domain.JamInfo, error) {
-	token, err := c.getAccessToken(ctx)
+	token, err := c.auth.AccessToken(ctx)
 	if err != nil {
 		return domain.JamInfo{Supported: false, Members: []domain.JamMember{}}, nil
 	}
@@ -137,7 +124,7 @@ func (c *Client) GetJamInfo(ctx context.Context) (domain.JamInfo, error) {
 }
 
 func (c *Client) SetJamControl(ctx context.Context, allow bool) error {
-	token, err := c.getAccessToken(ctx)
+	token, err := c.auth.AccessToken(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch token for jam control: %w", err)
 	}
@@ -177,7 +164,7 @@ func (c *Client) SetJamControl(ctx context.Context, allow bool) error {
 }
 
 func (c *Client) EndOrLeaveJam(ctx context.Context) error {
-	token, err := c.getAccessToken(ctx)
+	token, err := c.auth.AccessToken(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch token for jam exit: %w", err)
 	}

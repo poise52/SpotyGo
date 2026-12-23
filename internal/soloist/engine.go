@@ -36,8 +36,10 @@ type Engine struct {
 	cancelRun context.CancelFunc
 	done      chan struct{}
 
-	state domain.PlayerState
-	auth  domain.AuthStatus
+	state             domain.PlayerState
+	auth              domain.AuthStatus
+	isActive          bool
+	queueRefreshTimer *time.Timer
 }
 
 const jamContextPrefix = "spotify:list:jam-list:"
@@ -146,7 +148,7 @@ func (e *Engine) requestSnapshot(ctx context.Context) {
 	reqCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	_ = e.sendCommand(reqCtx, map[string]any{"command": "get_state"})
-	_ = e.sendCommand(reqCtx, map[string]any{"command": "get_queue"})
+	_ = e.sendCommand(reqCtx, map[string]any{"command": "get_queue", "limit": 50})
 }
 
 func (e *Engine) Info() domain.SoloistInfo {
@@ -219,6 +221,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		wasAuth := e.auth.Authenticated
 		e.auth.Authenticated = msg.LoggedIn
 		e.auth.IsPremium = msg.LoggedIn
+		e.isActive = msg.IsActive
 		if msg.DeviceName != "" {
 			e.state.DeviceName = msg.DeviceName
 		}
@@ -255,10 +258,29 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		}
 		e.state.Volume = msg.Volume
 		e.state.Shuffle = msg.Options.Shuffle
+		e.state.SmartShuffle = strings.EqualFold(msg.Options.Modes["context_enhancement"], "RECOMMENDATION")
 		e.state.Repeat = mapRepeat(msg.Options.Repeat)
+		e.isActive = msg.IsActive
+		needsQueueRefresh := false
+		if msg.Status != "idle" {
+			if len(e.state.Queue) == 0 {
+				needsQueueRefresh = true
+			} else {
+				checkLimit := min(5, len(e.state.Queue))
+				for i := 0; i < checkLimit; i++ {
+					if e.state.Queue[i].Name == "" {
+						needsQueueRefresh = true
+						break
+					}
+				}
+			}
+		}
 		snap := e.state
 		e.mu.Unlock()
 		e.emitState(snap)
+		if needsQueueRefresh {
+			e.scheduleQueueRefresh(ctx)
+		}
 
 	case "playback_changed":
 		var msg wsPlaybackChanged
@@ -291,6 +313,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		snap := e.state
 		e.mu.Unlock()
 		e.emitState(snap)
+		e.scheduleQueueRefresh(ctx)
 
 	case "context_changed":
 		var msg wsContextChanged
@@ -303,10 +326,21 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		snap := e.state
 		e.mu.Unlock()
 		e.emitState(snap)
+		e.scheduleQueueRefresh(ctx)
 
-	case "queue_changed":
+	case "queue_changed", "queue":
 		var msg wsQueueChanged
 		if json.Unmarshal(raw, &msg) != nil {
+			return
+		}
+		decoratedCount := 0
+		for _, entry := range msg.Upcoming {
+			if entry.Item.Decorations.Identity != nil && strings.TrimSpace(entry.Item.Decorations.Identity.Name) != "" {
+				decoratedCount++
+			}
+		}
+		if len(msg.Upcoming) > 0 && decoratedCount < len(msg.Upcoming) {
+			e.scheduleQueueRefresh(ctx)
 			return
 		}
 		e.mu.Lock()
@@ -331,6 +365,15 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		e.mu.Unlock()
 		e.emitState(snap)
 
+	case "command_result":
+		var res wsCommandResult
+		if json.Unmarshal(raw, &res) != nil {
+			return
+		}
+		if !res.Success && res.Error != "" {
+			e.log.Warn("soloist command failed", "command", res.Command, "error", res.Error)
+		}
+
 	case "position_sync":
 		var msg wsPositionSync
 		if json.Unmarshal(raw, &msg) != nil {
@@ -353,6 +396,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 		}
 		e.mu.Lock()
 		e.state.Shuffle = msg.Options.Shuffle
+		e.state.SmartShuffle = strings.EqualFold(msg.Options.Modes["context_enhancement"], "RECOMMENDATION")
 		e.state.Repeat = mapRepeat(msg.Options.Repeat)
 		snap := e.state
 		e.mu.Unlock()
@@ -375,6 +419,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 			return
 		}
 		e.mu.Lock()
+		e.isActive = msg.IsActive
 		if msg.DeviceName != "" {
 			e.state.DeviceName = msg.DeviceName
 		}
@@ -398,28 +443,6 @@ func (e *Engine) sendCommand(ctx context.Context, payload map[string]any) error 
 	e.writeMu.Lock()
 	defer e.writeMu.Unlock()
 	return wsjson.Write(ctx, conn, payload)
-}
-
-func (e *Engine) RestoreSession(ctx context.Context) (domain.AuthStatus, error) {
-	return e.AuthStatus(), nil
-}
-
-func (e *Engine) LoginOAuth(ctx context.Context) (domain.AuthStatus, error) {
-	return e.AuthStatus(), nil
-}
-
-func (e *Engine) StartZeroconf(ctx context.Context) error {
-	return nil
-}
-
-func (e *Engine) Logout(ctx context.Context) error {
-	return e.Pause(ctx)
-}
-
-func (e *Engine) AuthStatus() domain.AuthStatus {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	return e.auth
 }
 
 func (e *Engine) Play(ctx context.Context, uri string, contextURI string) error {
@@ -469,6 +492,30 @@ func (e *Engine) Seek(ctx context.Context, positionMs int64) error {
 	})
 }
 
+func (e *Engine) IsActive() bool {
+	e.mu.RLock()
+	active := e.isActive
+	e.mu.RUnlock()
+	return active
+}
+
+func (e *Engine) Activate(ctx context.Context) error {
+	return e.sendCommand(ctx, map[string]any{"command": "activate"})
+}
+
+func (e *Engine) Deactivate(ctx context.Context) error {
+	_ = e.Pause(ctx)
+	err := e.sendCommand(ctx, map[string]any{"command": "deactivate"})
+	e.mu.Lock()
+	e.isActive = false
+	e.state.IsJam = false
+	e.state.Status = domain.StatusStopped
+	snap := e.state
+	e.mu.Unlock()
+	e.emitState(snap)
+	return err
+}
+
 func (e *Engine) SetVolume(ctx context.Context, volume int) error {
 	if volume < 0 {
 		volume = 0
@@ -477,23 +524,47 @@ func (e *Engine) SetVolume(ctx context.Context, volume int) error {
 		volume = 100
 	}
 	return e.sendCommand(ctx, map[string]any{
-		"command": "volume",
+		"command": "set_volume",
 		"volume":  volume,
 	})
 }
 
 func (e *Engine) SetShuffle(ctx context.Context, enabled bool) error {
 	return e.sendCommand(ctx, map[string]any{
-		"command": "shuffle",
-		"shuffle": enabled,
+		"command": "set_shuffle",
+		"enabled": enabled,
 	})
 }
 
-func (e *Engine) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
-	return e.sendCommand(ctx, map[string]any{
-		"command": "repeat",
-		"repeat":  string(mode),
+func (e *Engine) scheduleQueueRefresh(ctx context.Context) {
+	e.mu.Lock()
+	if e.queueRefreshTimer != nil {
+		e.queueRefreshTimer.Stop()
+	}
+	e.queueRefreshTimer = time.AfterFunc(80*time.Millisecond, func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_ = e.sendCommand(reqCtx, map[string]any{"command": "get_queue", "limit": 50})
 	})
+	e.mu.Unlock()
+}
+
+func (e *Engine) RefreshQueue(ctx context.Context) error {
+	return e.sendCommand(ctx, map[string]any{"command": "get_queue", "limit": 50})
+}
+
+func (e *Engine) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
+	switch mode {
+	case domain.RepeatContext:
+		return e.sendCommand(ctx, map[string]any{"command": "set_repeat_context", "enabled": true})
+	case domain.RepeatTrack:
+		return e.sendCommand(ctx, map[string]any{"command": "set_repeat_track", "enabled": true})
+	default:
+		if err := e.sendCommand(ctx, map[string]any{"command": "set_repeat_track", "enabled": false}); err != nil {
+			return err
+		}
+		return e.sendCommand(ctx, map[string]any{"command": "set_repeat_context", "enabled": false})
+	}
 }
 
 func (e *Engine) AddToQueue(ctx context.Context, trackURI string) error {
@@ -514,6 +585,10 @@ func (e *Engine) State() domain.PlayerState {
 
 func (e *Engine) Close() error {
 	e.mu.Lock()
+	if e.queueRefreshTimer != nil {
+		e.queueRefreshTimer.Stop()
+		e.queueRefreshTimer = nil
+	}
 	cancel := e.cancelRun
 	conn := e.conn
 	cmd := e.cmd

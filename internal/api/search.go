@@ -2,115 +2,66 @@ package api
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
-	"sync"
 
-	"github.com/devgianlu/go-librespot/daemon"
 	"spotygo/internal/domain"
 )
 
+type searchAPIResp struct {
+	Tracks struct {
+		Items []spTrack `json:"items"`
+	} `json:"tracks"`
+	Albums struct {
+		Items []spAlbum `json:"items"`
+	} `json:"albums"`
+	Artists struct {
+		Items []spArtist `json:"items"`
+	} `json:"artists"`
+}
+
 func (c *Client) Search(ctx context.Context, query string, limit int) (domain.SearchResult, error) {
 	query = strings.TrimSpace(query)
-	if query == "" {
-		return domain.SearchResult{
-			Tracks:  []domain.Track{},
-			Albums:  []domain.Album{},
-			Artists: []domain.Artist{},
-		}, nil
-	}
-
-	if limit <= 0 || limit > 25 {
-		limit = 10
-	}
-
-	reqData := daemon.ApiRequestDataSearch{
-		Query:  query,
-		Offset: 0,
-		Limit:  limit,
-	}
-
-	result := domain.SearchResult{
+	empty := domain.SearchResult{
 		Tracks:  []domain.Track{},
 		Albums:  []domain.Album{},
 		Artists: []domain.Artist{},
 	}
-
-	var (
-		wg       sync.WaitGroup
-		mu       sync.Mutex
-		firstErr error
-	)
-
-	setErr := func(err error) {
-		mu.Lock()
-		if firstErr == nil {
-			firstErr = err
-		}
-		mu.Unlock()
+	if query == "" {
+		return empty, nil
 	}
 
-	wg.Add(3)
-
-	go func() {
-		defer wg.Done()
-		raw, err := c.req.Request(ctx, daemon.ApiRequestTypeSearchTracks, reqData)
-		if err != nil {
-			setErr(err)
-			return
-		}
-		if resp, ok := raw.(*daemon.ApiSearchTracks); ok && resp != nil {
-			tracks := make([]domain.Track, 0, len(resp.Items))
-			for _, item := range resp.Items {
-				if strings.HasPrefix(item.Uri, "spotify:track:") {
-					tracks = append(tracks, mapSearchTrack(item))
-				}
-			}
-			mu.Lock()
-			result.Tracks = tracks
-			mu.Unlock()
-		}
-	}()
-
-	go func() {
-		defer wg.Done()
-		raw, err := c.req.Request(ctx, daemon.ApiRequestTypeSearchAlbums, reqData)
-		if err != nil {
-			setErr(err)
-			return
-		}
-		if resp, ok := raw.(*daemon.ApiSearchAlbums); ok && resp != nil {
-			albums := make([]domain.Album, 0, len(resp.Items))
-			for _, item := range resp.Items {
-				albums = append(albums, mapAlbum(item))
-			}
-			mu.Lock()
-			result.Albums = albums
-			mu.Unlock()
-		}
-	}()
-
-	go func() {
-		defer wg.Done()
-		raw, err := c.req.Request(ctx, daemon.ApiRequestTypeSearchArtists, reqData)
-		if err != nil {
-			setErr(err)
-			return
-		}
-		if resp, ok := raw.(*daemon.ApiSearchArtists); ok && resp != nil {
-			artists := make([]domain.Artist, 0, len(resp.Items))
-			for _, item := range resp.Items {
-				artists = append(artists, mapArtist(item))
-			}
-			mu.Lock()
-			result.Artists = artists
-			mu.Unlock()
-		}
-	}()
-
-	wg.Wait()
-
-	if len(result.Tracks) == 0 && len(result.Albums) == 0 && len(result.Artists) == 0 && firstErr != nil {
-		return result, firstErr
+	if limit <= 0 || limit > 10 {
+		limit = 10
 	}
-	return result, nil
+
+	var resp searchAPIResp
+	endpoint := fmt.Sprintf("/search?q=%s&type=track,album,artist&limit=%d", url.QueryEscape(query), limit)
+	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+		return empty, err
+	}
+
+	imgSize := c.currentImageSize()
+	tracks := make([]domain.Track, 0, len(resp.Tracks.Items))
+	for _, t := range resp.Tracks.Items {
+		if t.IsLocal || !strings.HasPrefix(t.URI, "spotify:track:") {
+			continue
+		}
+		tracks = append(tracks, mapWebTrack(t, nil, imgSize))
+	}
+
+	albums := make([]domain.Album, 0, len(resp.Albums.Items))
+	for _, a := range resp.Albums.Items {
+		albums = append(albums, mapWebAlbum(a, imgSize))
+	}
+
+	artists := mapWebArtists(resp.Artists.Items, imgSize)
+
+	return domain.SearchResult{
+		Tracks:  tracks,
+		Albums:  albums,
+		Artists: artists,
+	}, nil
 }

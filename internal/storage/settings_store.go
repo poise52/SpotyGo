@@ -80,6 +80,7 @@ func (s *SettingsStore) Save(settings domain.AppSettings) error {
 func NormalizeSettings(s domain.AppSettings) domain.AppSettings {
 	s.AudioDevice = strings.TrimSpace(s.AudioDevice)
 	s.SoloistPath = strings.TrimSpace(s.SoloistPath)
+	s.SpotifyClientID = strings.TrimSpace(s.SpotifyClientID)
 
 	switch strings.ToLower(strings.TrimSpace(s.VolumeNormalization)) {
 	case "off", "quiet", "normal", "loud", "auto":
@@ -95,13 +96,6 @@ func NormalizeSettings(s domain.AppSettings) domain.AppSettings {
 		s.ImageSize = "medium"
 	}
 
-	switch strings.ToLower(strings.TrimSpace(s.AudioBackend)) {
-	case "soloist", "go-librespot":
-		s.AudioBackend = strings.ToLower(strings.TrimSpace(s.AudioBackend))
-	default:
-		s.AudioBackend = "soloist"
-	}
-
 	switch strings.ToLower(strings.TrimSpace(s.Language)) {
 	case "auto", "en", "ru":
 		s.Language = strings.ToLower(strings.TrimSpace(s.Language))
@@ -114,6 +108,10 @@ func NormalizeSettings(s domain.AppSettings) domain.AppSettings {
 	}
 	if s.InitialVolume > 100 {
 		s.InitialVolume = 100
+	}
+
+	if s.OAuthRedirectPort <= 0 || s.OAuthRedirectPort > 65535 {
+		s.OAuthRedirectPort = 8888
 	}
 
 	return s

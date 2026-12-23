@@ -46,12 +46,14 @@ tasks:
       - wails3 dev -config ./build/config.yml -port 3000
 
   build:
-    desc: Production-сборка (биндинги -> Nuxt static -> Go binary)
+    desc: Production-сборка (биндинги -> Nuxt static -> Go binary zero-CGO)
+    env:
+      CGO_ENABLED: "0"
     cmds:
       - task: bindings:generate
       - task: frontend:build
       - mkdir -p {{.BIN_DIR}}
-      - go build -tags production -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - go build -trimpath -ldflags="-s -w" -tags {{if eq OS "windows"}}production{{else}}production,purego{{end}} -o {{.BIN_DIR}}/{{.APP_NAME}}{{if eq OS "windows"}}.exe{{end}} .
 
   run:
     cmds:

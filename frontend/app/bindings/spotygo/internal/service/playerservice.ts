@@ -13,6 +13,10 @@ export function AddToQueue(trackURI: string): $CancellablePromise<void> {
     return $Call.ByID(1113630931, trackURI);
 }
 
+export function ClearUserQueue(): $CancellablePromise<void> {
+    return $Call.ByID(1950313251);
+}
+
 export function EndOrLeaveJam(): $CancellablePromise<void> {
     return $Call.ByID(1863958231);
 }
@@ -29,9 +33,15 @@ export function GetJamInfo(): $CancellablePromise<domain$0.JamInfo> {
     });
 }
 
+export function GetQueue(): $CancellablePromise<domain$0.Track[]> {
+    return $Call.ByID(1322868109).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
 export function GetState(): $CancellablePromise<domain$0.PlayerState> {
     return $Call.ByID(2442329583).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -47,8 +57,20 @@ export function Play(uri: string, contextURI: string): $CancellablePromise<void>
     return $Call.ByID(1987226240, uri, contextURI);
 }
 
+export function PlayTracks(uris: string[], startURI: string): $CancellablePromise<void> {
+    return $Call.ByID(3605158876, uris, startURI);
+}
+
+export function PlayTracksAt(uris: string[], startURI: string, positionMs: number): $CancellablePromise<void> {
+    return $Call.ByID(867871401, uris, startURI, positionMs);
+}
+
 export function Prev(): $CancellablePromise<void> {
     return $Call.ByID(2172517411);
+}
+
+export function RefreshQueue(): $CancellablePromise<void> {
+    return $Call.ByID(4125716008);
 }
 
 export function Resume(): $CancellablePromise<void> {
@@ -87,4 +109,6 @@ export function TransferPlayback(deviceID: string): $CancellablePromise<void> {
 const $$createType0 = domain$0.ConnectDevice.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = domain$0.JamInfo.createFrom;
-const $$createType3 = domain$0.PlayerState.createFrom;
+const $$createType3 = domain$0.Track.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = domain$0.PlayerState.createFrom;

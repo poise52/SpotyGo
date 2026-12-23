@@ -1,5 +1,6 @@
 # Go / Wails build artifacts
 bin/
+.wails/
 *.exe
 *.app
 *.dmg

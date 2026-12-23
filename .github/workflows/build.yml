@@ -23,51 +23,27 @@ jobs:
             os: macos-latest
             artifact: SpotyGo-macos-arm64
             binary: bin/SpotyGo
+            tags: production,purego
           - label: Linux (ubuntu-24.04)
             os: ubuntu-24.04
             artifact: SpotyGo-linux-amd64
             binary: bin/SpotyGo
+            tags: production,purego
           - label: Windows (amd64)
             os: windows-latest
             artifact: SpotyGo-windows-amd64
             binary: bin/SpotyGo.exe
+            tags: production
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install macOS dependencies
-        if: runner.os == 'macOS'
-        run: brew install pkgconf flac libogg libvorbis mpg123
-
-      - name: Install Linux dependencies
+      - name: Install Linux runtime headers
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libgtk-4-dev \
-            libwebkitgtk-6.0-dev \
-            pkg-config \
-            libflac-dev \
-            libogg-dev \
-            libvorbis-dev \
-            libmpg123-dev \
-            libasound2-dev
-
-      - name: Install Windows dependencies (MSYS2)
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          path-type: inherit
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-flac
-            mingw-w64-x86_64-libogg
-            mingw-w64-x86_64-libvorbis
-            mingw-w64-x86_64-mpg123
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -97,21 +73,30 @@ jobs:
 
       - name: Vet Go packages
         shell: bash
-        run: go vet ./...
+        run: go vet -tags "${{ matrix.tags }}" ./...
 
-      - name: Build binary
+      - name: Build zero-CGO binary
         shell: bash
         env:
-          CGO_ENABLED: "1"
+          CGO_ENABLED: "0"
         run: |
           mkdir -p bin
-          go build -tags production -o "${{ matrix.binary }}" .
+          go build -trimpath -ldflags="-s -w" -tags "${{ matrix.tags }}" -o "${{ matrix.binary }}" .
+
+      - name: Package macOS DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          WAILS_EXP_USE_WAKE: "1"
+        run: wails3 build --profile release-macos
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.binary }}
+          path: |
+            ${{ matrix.binary }}
+            bin/SpotyGo.dmg
           if-no-files-found: error
 
   release:
