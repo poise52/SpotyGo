@@ -12,6 +12,7 @@ import TopBar from '~/components/layout/TopBar.vue'
 import SearchCommand from '~/components/search/SearchCommand.vue'
 import SearchView from '~/components/search/SearchView.vue'
 import SettingsDialog from '~/components/settings/SettingsDialog.vue'
+import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import TrackList from '~/components/tracks/TrackList.vue'
 import type { AuthStatus, PlayerState } from '~/bindings/spotygo/internal/domain/models'
 import type { AppErrorPayload } from '~/types/events'
@@ -118,25 +119,27 @@ onUnmounted(() => {
   <div class="h-screen w-screen overflow-hidden bg-background text-foreground">
     <AuthScreen v-if="!authStore.isAuthenticated" />
 
-    <div v-else class="h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden">
-      <TopBar
-        @open-search="searchOpen = true"
-        @open-settings="settingsOpen = true"
-      />
+    <TrackContextMenu v-else>
+      <div class="h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden">
+        <TopBar
+          @open-search="searchOpen = true"
+          @open-settings="settingsOpen = true"
+        />
 
-      <div class="flex-1 min-h-0 flex gap-2 px-2">
-        <AppSidebar />
-        <HomeView v-if="libraryStore.activeView === 'home'" />
-        <SearchView v-else-if="libraryStore.activeView === 'search'" />
-        <TrackList v-else />
-        <NowPlayingPanel v-if="playerStore.nowPlayingOpen" />
-        <QueuePanel v-else-if="playerStore.queueOpen" />
+        <div class="flex-1 min-h-0 flex gap-2 px-2">
+          <AppSidebar />
+          <HomeView v-if="libraryStore.activeView === 'home'" />
+          <SearchView v-else-if="libraryStore.activeView === 'search'" />
+          <TrackList v-else />
+          <NowPlayingPanel v-if="playerStore.nowPlayingOpen" />
+          <QueuePanel v-else-if="playerStore.queueOpen" />
+        </div>
+
+        <PlayerBar />
+        <SearchCommand v-model:open="searchOpen" />
+        <SettingsDialog v-model:open="settingsOpen" />
       </div>
-
-      <PlayerBar />
-      <SearchCommand v-model:open="searchOpen" />
-      <SettingsDialog v-model:open="settingsOpen" />
-    </div>
+    </TrackContextMenu>
 
     <Toaster position="bottom-right" theme="dark" :offset="TOAST_OFFSET" :mobile-offset="TOAST_OFFSET" />
   </div>

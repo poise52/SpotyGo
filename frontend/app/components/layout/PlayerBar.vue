@@ -31,7 +31,7 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from 'reka-ui'
-import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
+import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Slider } from '~/components/ui/slider'
 import { RepeatMode } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -94,83 +94,85 @@ async function selectDevice(deviceId: string) {
 <template>
   <footer class="shrink-0 bg-background flex flex-col select-none">
     <div class="h-[84px] px-4 flex items-center justify-between gap-4">
-      <TrackContextMenu v-if="playerStore.currentTrack" :track="playerStore.currentTrack">
-        <div class="w-[30%] min-w-[210px] flex items-center gap-3">
-          <button
-            type="button"
-            :aria-label="t('player.nowPlayingView')"
-            class="relative size-14 rounded-md overflow-hidden shrink-0 bg-card group cursor-pointer"
-            @click="playerStore.toggleNowPlaying()"
+      <div
+        v-if="playerStore.currentTrack"
+        v-track-menu="{ track: playerStore.currentTrack }"
+        class="w-[30%] min-w-[210px] flex items-center gap-3"
+      >
+        <button
+          type="button"
+          :aria-label="t('player.nowPlayingView')"
+          class="relative size-14 rounded-md overflow-hidden shrink-0 bg-card group cursor-pointer"
+          @click="playerStore.toggleNowPlaying()"
+        >
+          <img
+            v-if="playerStore.currentTrack.album?.imageUrl"
+            :src="playerStore.currentTrack.album.imageUrl"
+            :alt="playerStore.currentTrack.name"
+            class="size-full object-cover"
+            decoding="async"
           >
-            <img
-              v-if="playerStore.currentTrack.album?.imageUrl"
-              :src="playerStore.currentTrack.album.imageUrl"
-              :alt="playerStore.currentTrack.name"
-              class="size-full object-cover"
-              decoding="async"
-            >
-            <div
-              v-else
-              class="size-full text-muted-foreground flex items-center justify-center"
-            >
-              <Music2 class="size-5" />
-            </div>
-            <span class="absolute top-1 right-1 size-5 rounded-full bg-black/65 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
-              <ChevronDown v-if="playerStore.nowPlayingOpen" class="size-3.5" />
-              <ChevronUp v-else class="size-3.5" />
-            </span>
-          </button>
-
-          <div class="min-w-0 flex-1">
-            <button
-              v-if="playerStore.currentTrack.album?.uri"
-              type="button"
-              class="block max-w-full text-sm font-medium text-foreground hover:underline truncate text-left cursor-pointer"
-              @click="openCurrentAlbum"
-            >
-              {{ playerStore.currentTrack.name }}
-            </button>
-            <p v-else class="text-sm font-medium text-foreground truncate">
-              {{ playerStore.currentTrack.name }}
-            </p>
-
-            <p class="text-xs text-muted-foreground truncate">
-              <template v-if="playerStore.currentTrack.artists?.length">
-                <template
-                  v-for="(artist, idx) in playerStore.currentTrack.artists"
-                  :key="artist.uri || idx"
-                >
-                  <button
-                    v-if="artist.uri"
-                    type="button"
-                    class="hover:text-foreground hover:underline cursor-pointer"
-                    @click="libraryStore.openArtist(artist)"
-                  >
-                    {{ artist.name }}
-                  </button>
-                  <span v-else>{{ artist.name }}</span>
-                  <span v-if="idx < playerStore.currentTrack.artists.length - 1">, </span>
-                </template>
-              </template>
-              <span v-else>{{ formatArtists(playerStore.currentTrack.artists) }}</span>
-            </p>
+          <div
+            v-else
+            class="size-full text-muted-foreground flex items-center justify-center"
+          >
+            <Music2 class="size-5" />
           </div>
+          <span class="absolute top-1 right-1 size-5 rounded-full bg-black/65 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
+            <ChevronDown v-if="playerStore.nowPlayingOpen" class="size-3.5" />
+            <ChevronUp v-else class="size-3.5" />
+          </span>
+        </button>
 
+        <div class="min-w-0 flex-1">
           <button
+            v-if="playerStore.currentTrack.album?.uri"
             type="button"
-            :aria-label="isCurrentLiked ? t('tracklist.unlike') : t('tracklist.like')"
-            :class="[
-              'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
-              isCurrentLiked
-                ? 'text-primary'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="libraryStore.toggleLike(playerStore.currentTrack.uri)"
+            class="block max-w-full text-sm font-medium text-foreground hover:underline truncate text-left cursor-pointer"
+            @click="openCurrentAlbum"
           >
-            <Heart :class="['size-4', isCurrentLiked ? 'fill-current' : '']" />
+            {{ playerStore.currentTrack.name }}
           </button>
+          <p v-else class="text-sm font-medium text-foreground truncate">
+            {{ playerStore.currentTrack.name }}
+          </p>
+
+          <p class="text-xs text-muted-foreground truncate">
+            <template v-if="playerStore.currentTrack.artists?.length">
+              <template
+                v-for="(artist, idx) in playerStore.currentTrack.artists"
+                :key="artist.uri || idx"
+              >
+                <button
+                  v-if="artist.uri"
+                  type="button"
+                  class="hover:text-foreground hover:underline cursor-pointer"
+                  @click="libraryStore.openArtist(artist)"
+                >
+                  {{ artist.name }}
+                </button>
+                <span v-else>{{ artist.name }}</span>
+                <span v-if="idx < playerStore.currentTrack.artists.length - 1">, </span>
+              </template>
+            </template>
+            <span v-else>{{ formatArtists(playerStore.currentTrack.artists) }}</span>
+          </p>
         </div>
-      </TrackContextMenu>
+
+        <button
+          type="button"
+          :aria-label="isCurrentLiked ? t('tracklist.unlike') : t('tracklist.like')"
+          :class="[
+            'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+            isCurrentLiked
+              ? 'text-primary'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
+          @click="libraryStore.toggleLike(playerStore.currentTrack.uri)"
+        >
+          <Heart :class="['size-4', isCurrentLiked ? 'fill-current' : '']" />
+        </button>
+      </div>
 
       <div v-else class="w-[30%] min-w-[210px] flex items-center gap-3">
         <div class="size-14 rounded-md bg-card text-muted-foreground flex items-center justify-center shrink-0">

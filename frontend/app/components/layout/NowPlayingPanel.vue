@@ -10,7 +10,7 @@ import {
   UserRound,
   X,
 } from '@lucide/vue'
-import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
+import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Artist } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists } from '~/utils/format'
@@ -73,23 +73,22 @@ function openArtistTarget(artist: Artist | null) {
 
     <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden track-scroll px-3 py-3">
       <div v-if="currentTrack" class="flex flex-col gap-4 pr-1">
-        <TrackContextMenu :track="currentTrack">
-          <button
-            type="button"
-            :aria-label="currentTrack.album?.name || currentTrack.name"
-            class="w-full aspect-square rounded-md overflow-hidden bg-secondary flex items-center justify-center cursor-pointer group"
-            @click="openCurrentAlbum"
+        <button
+          v-track-menu="{ track: currentTrack }"
+          type="button"
+          :aria-label="currentTrack.album?.name || currentTrack.name"
+          class="w-full aspect-square rounded-md overflow-hidden bg-secondary flex items-center justify-center cursor-pointer group"
+          @click="openCurrentAlbum"
+        >
+          <img
+            v-if="currentTrack.album?.imageUrl"
+            :src="currentTrack.album.imageUrl"
+            :alt="currentTrack.album?.name || currentTrack.name"
+            class="size-full object-cover"
+            decoding="async"
           >
-            <img
-              v-if="currentTrack.album?.imageUrl"
-              :src="currentTrack.album.imageUrl"
-              :alt="currentTrack.album?.name || currentTrack.name"
-              class="size-full object-cover"
-              decoding="async"
-            >
-            <Music2 v-else class="size-12 text-muted-foreground" />
-          </button>
-        </TrackContextMenu>
+          <Music2 v-else class="size-12 text-muted-foreground" />
+        </button>
 
         <div class="flex items-start justify-between gap-2 min-w-0">
           <div class="min-w-0 flex-1">
@@ -213,39 +212,39 @@ function openArtistTarget(artist: Artist | null) {
             </button>
           </div>
 
-          <TrackContextMenu v-if="nextTrack" :track="nextTrack">
-            <button
-              type="button"
-              class="w-full flex items-center gap-2.5 p-1.5 -mx-1.5 rounded-md text-left hover:bg-accent transition-colors cursor-pointer group"
-              @click="playerStore.playQueued(nextTrack)"
-            >
-              <div class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-accent">
-                <img
-                  v-if="nextTrack.album?.imageUrl"
-                  :src="nextTrack.album.imageUrl"
-                  :alt="nextTrack.name"
-                  class="size-full object-cover"
-                  loading="lazy"
-                  decoding="async"
-                >
-                <div v-else class="size-full flex items-center justify-center text-muted-foreground">
-                  <Music2 class="size-4" />
-                </div>
-                <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                  <Play class="size-3.5 fill-current ml-0.5" />
-                </span>
+          <button
+            v-if="nextTrack"
+            v-track-menu="{ track: nextTrack }"
+            type="button"
+            class="w-full flex items-center gap-2.5 p-1.5 -mx-1.5 rounded-md text-left hover:bg-accent transition-colors cursor-pointer group"
+            @click="playerStore.playQueued(nextTrack)"
+          >
+            <div class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-accent">
+              <img
+                v-if="nextTrack.album?.imageUrl"
+                :src="nextTrack.album.imageUrl"
+                :alt="nextTrack.name"
+                class="size-full object-cover"
+                loading="lazy"
+                decoding="async"
+              >
+              <div v-else class="size-full flex items-center justify-center text-muted-foreground">
+                <Music2 class="size-4" />
               </div>
+              <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                <Play class="size-3.5 fill-current ml-0.5" />
+              </span>
+            </div>
 
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                  {{ nextTrack.name }}
-                </p>
-                <p class="text-[11px] text-muted-foreground truncate">
-                  {{ formatArtists(nextTrack.artists) }}
-                </p>
-              </div>
-            </button>
-          </TrackContextMenu>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-medium text-foreground truncate group-hover:text-primary transition-colors">
+                {{ nextTrack.name }}
+              </p>
+              <p class="text-[11px] text-muted-foreground truncate">
+                {{ formatArtists(nextTrack.artists) }}
+              </p>
+            </div>
+          </button>
 
           <div v-else class="py-2 flex items-center gap-2 text-xs text-muted-foreground">
             <ListOrdered class="size-4 opacity-60 shrink-0" />

@@ -24,24 +24,20 @@ import {
   ContextMenuTrigger,
 } from 'reka-ui'
 import { toast } from 'vue-sonner'
-import type { Artist, Track } from '~/bindings/spotygo/internal/domain/models'
-
-const props = defineProps<{
-  track: Track
-  playlistUri?: string
-  canRemoveFromPlaylist?: boolean
-}>()
+import type { Artist } from '~/bindings/spotygo/internal/domain/models'
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const { t } = useI18n()
+const { target, reset, confirm } = useTrackMenu()
 
-const isLiked = computed(() => Boolean(props.track.uri && libraryStore.likedMap[props.track.uri]))
-const artistsWithUri = computed(() => (props.track.artists ?? []).filter((a): a is Artist => Boolean(a.uri)))
-const showRemove = computed(() => Boolean(props.playlistUri && props.canRemoveFromPlaylist))
+const track = computed(() => target.value?.track)
+const isLiked = computed(() => Boolean(track.value && libraryStore.likedMap[track.value.uri]))
+const artistsWithUri = computed(() => (track.value?.artists ?? []).filter((a): a is Artist => Boolean(a.uri)))
+const showRemove = computed(() => Boolean(target.value?.playlistUri && target.value.canRemoveFromPlaylist))
 
 const trackShareUrl = computed(() => {
-  const id = props.track.id || props.track.uri.split(':')[2] || ''
+  const id = track.value?.id || track.value?.uri.split(':')[2] || ''
   return id ? `https://open.spotify.com/track/${id}` : ''
 })
 
@@ -56,8 +52,8 @@ async function copyText(text: string, message: string) {
 }
 
 function removeFromCurrentPlaylist() {
-  if (!props.playlistUri) return
-  void libraryStore.removeTrackFromPlaylist(props.playlistUri, props.track.uri)
+  if (!target.value?.playlistUri) return
+  void libraryStore.removeTrackFromPlaylist(target.value.playlistUri, target.value.track.uri)
 }
 
 function openSingleArtist() {
@@ -69,12 +65,15 @@ function openSingleArtist() {
 
 <template>
   <ContextMenuRoot>
-    <ContextMenuTrigger as-child>
-      <slot />
+    <ContextMenuTrigger as="div" class="contents">
+      <div class="contents" @contextmenu.capture="reset" @contextmenu="confirm">
+        <slot />
+      </div>
     </ContextMenuTrigger>
 
     <ContextMenuPortal>
       <ContextMenuContent
+        v-if="track"
         :side-offset="4"
         class="z-50 min-w-[236px] rounded-md bg-popover border border-border p-1 text-popover-foreground shadow-xl outline-none"
       >

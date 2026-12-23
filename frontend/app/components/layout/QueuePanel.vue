@@ -14,7 +14,7 @@ import { SwitchRoot, SwitchThumb } from 'reka-ui'
 import { encode } from 'uqr'
 import { toast } from 'vue-sonner'
 import QueueTrackRow from '~/components/layout/QueueTrackRow.vue'
-import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
+import { vTrackMenu } from '~/composables/useTrackMenu'
 import type { Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
@@ -276,51 +276,53 @@ function onJamControlChange(next: boolean) {
             {{ t('queue.nowPlaying') }}
           </p>
 
-          <TrackContextMenu v-if="playerStore.currentTrack" :track="playerStore.currentTrack">
-            <div class="flex items-center gap-3 p-2 rounded-md bg-secondary/70 cursor-default">
-              <img
-                v-if="playerStore.currentTrack.album?.imageUrl"
-                :src="playerStore.currentTrack.album.imageUrl"
-                :alt="playerStore.currentTrack.name"
-                class="size-11 rounded object-cover shrink-0 bg-secondary"
-                decoding="async"
-              >
-              <div
-                v-else
-                class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-              >
-                <Music2 class="size-4" />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium text-primary truncate">
-                  {{ playerStore.currentTrack.name }}
-                </p>
-                <p class="text-xs text-muted-foreground truncate">
-                  <template v-if="playerStore.currentTrack.artists?.length">
-                    <template v-for="(artist, idx) in playerStore.currentTrack.artists" :key="artist.uri || idx">
-                      <button
-                        v-if="artist.uri"
-                        type="button"
-                        class="hover:text-foreground hover:underline cursor-pointer"
-                        @click="openArtist(artist)"
-                      >
-                        {{ artist.name }}
-                      </button>
-                      <span v-else>{{ artist.name }}</span>
-                      <span v-if="idx < playerStore.currentTrack.artists.length - 1">, </span>
-                    </template>
-                  </template>
-                  <span v-else>{{ formatArtists(playerStore.currentTrack.artists) }}</span>
-                </p>
-              </div>
-
-              <Volume2
-                v-if="playerStore.isPlaying"
-                class="size-4 text-primary shrink-0 mr-1"
-              />
+          <div
+            v-if="playerStore.currentTrack"
+            v-track-menu="{ track: playerStore.currentTrack }"
+            class="flex items-center gap-3 p-2 rounded-md bg-secondary/70 cursor-default"
+          >
+            <img
+              v-if="playerStore.currentTrack.album?.imageUrl"
+              :src="playerStore.currentTrack.album.imageUrl"
+              :alt="playerStore.currentTrack.name"
+              class="size-11 rounded object-cover shrink-0 bg-secondary"
+              decoding="async"
+            >
+            <div
+              v-else
+              class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+            >
+              <Music2 class="size-4" />
             </div>
-          </TrackContextMenu>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-primary truncate">
+                {{ playerStore.currentTrack.name }}
+              </p>
+              <p class="text-xs text-muted-foreground truncate">
+                <template v-if="playerStore.currentTrack.artists?.length">
+                  <template v-for="(artist, idx) in playerStore.currentTrack.artists" :key="artist.uri || idx">
+                    <button
+                      v-if="artist.uri"
+                      type="button"
+                      class="hover:text-foreground hover:underline cursor-pointer"
+                      @click="openArtist(artist)"
+                    >
+                      {{ artist.name }}
+                    </button>
+                    <span v-else>{{ artist.name }}</span>
+                    <span v-if="idx < playerStore.currentTrack.artists.length - 1">, </span>
+                  </template>
+                </template>
+                <span v-else>{{ formatArtists(playerStore.currentTrack.artists) }}</span>
+              </p>
+            </div>
+
+            <Volume2
+              v-if="playerStore.isPlaying"
+              class="size-4 text-primary shrink-0 mr-1"
+            />
+          </div>
 
           <p
             v-else

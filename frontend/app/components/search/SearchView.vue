@@ -11,7 +11,7 @@ import {
   X,
 } from '@lucide/vue'
 import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
-import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
+import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
@@ -326,94 +326,91 @@ const displayedPlaylists = computed(() => {
             </h2>
 
             <div class="flex flex-col gap-0.5">
-              <TrackContextMenu
+              <div
                 v-for="track in displayedTracks"
                 :key="track.uri"
-                :track="track"
+                v-track-menu="{ track }"
+                class="flex items-center gap-3 px-2.5 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+                @dblclick="playTrack(track)"
               >
-                <div
-                  class="flex items-center gap-3 px-2.5 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-                  @dblclick="playTrack(track)"
+                <button
+                  type="button"
+                  :aria-label="t('common.playTrack')"
+                  class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-secondary cursor-pointer"
+                  @click="playTrack(track)"
                 >
-                  <button
-                    type="button"
-                    :aria-label="t('common.playTrack')"
-                    class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-secondary cursor-pointer"
-                    @click="playTrack(track)"
+                  <img
+                    v-if="track.album?.imageUrl"
+                    :src="track.album.imageUrl"
+                    :alt="track.name"
+                    class="size-full object-cover"
+                    loading="lazy"
+                    decoding="async"
                   >
-                    <img
-                      v-if="track.album?.imageUrl"
-                      :src="track.album.imageUrl"
-                      :alt="track.name"
-                      class="size-full object-cover"
-                      loading="lazy"
-                      decoding="async"
-                    >
-                    <div v-else class="size-full flex items-center justify-center text-muted-foreground">
-                      <Music2 class="size-4" />
-                    </div>
-                    <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                      <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
-                      <Play v-else class="size-4 fill-current ml-0.5" />
-                    </span>
-                  </button>
-
-                  <div class="min-w-0 flex-1">
-                    <p
-                      :class="[
-                        'text-sm font-medium truncate',
-                        playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
-                      ]"
-                    >
-                      {{ track.name }}
-                    </p>
-                    <p class="text-xs text-muted-foreground truncate">
-                      <template v-if="track.artists?.length">
-                        <template v-for="(artist, idx) in track.artists" :key="artist.uri || idx">
-                          <button
-                            v-if="artist.uri"
-                            type="button"
-                            class="hover:underline hover:text-foreground cursor-pointer"
-                            @click.stop="libraryStore.openArtist(artist)"
-                          >
-                            {{ artist.name }}
-                          </button>
-                          <span v-else>{{ artist.name }}</span>
-                          <span v-if="idx < track.artists.length - 1">, </span>
-                        </template>
-                      </template>
-                      <span v-else>{{ formatArtists(track.artists) }}</span>
-                    </p>
+                  <div v-else class="size-full flex items-center justify-center text-muted-foreground">
+                    <Music2 class="size-4" />
                   </div>
-
-                  <button
-                    type="button"
-                    :aria-label="isLiked(track.uri) ? t('tracklist.unlike') : t('tracklist.like')"
-                    :class="[
-                      'size-7 rounded flex items-center justify-center transition-[opacity,color] cursor-pointer shrink-0',
-                      isLiked(track.uri)
-                        ? 'opacity-100 text-primary'
-                        : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground',
-                    ]"
-                    @click.stop="libraryStore.toggleLike(track.uri)"
-                  >
-                    <Heart :class="['size-4', isLiked(track.uri) ? 'fill-current' : '']" />
-                  </button>
-
-                  <button
-                    type="button"
-                    :aria-label="t('tracklist.addToQueue')"
-                    class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer shrink-0"
-                    @click.stop="playerStore.addToQueue(track)"
-                  >
-                    <ListPlus class="size-4" />
-                  </button>
-
-                  <span class="text-xs text-muted-foreground tabular-nums w-10 text-right shrink-0">
-                    {{ formatDuration(track.durationMs) }}
+                  <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                    <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
+                    <Play v-else class="size-4 fill-current ml-0.5" />
                   </span>
+                </button>
+
+                <div class="min-w-0 flex-1">
+                  <p
+                    :class="[
+                      'text-sm font-medium truncate',
+                      playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
+                    ]"
+                  >
+                    {{ track.name }}
+                  </p>
+                  <p class="text-xs text-muted-foreground truncate">
+                    <template v-if="track.artists?.length">
+                      <template v-for="(artist, idx) in track.artists" :key="artist.uri || idx">
+                        <button
+                          v-if="artist.uri"
+                          type="button"
+                          class="hover:underline hover:text-foreground cursor-pointer"
+                          @click.stop="libraryStore.openArtist(artist)"
+                        >
+                          {{ artist.name }}
+                        </button>
+                        <span v-else>{{ artist.name }}</span>
+                        <span v-if="idx < track.artists.length - 1">, </span>
+                      </template>
+                    </template>
+                    <span v-else>{{ formatArtists(track.artists) }}</span>
+                  </p>
                 </div>
-              </TrackContextMenu>
+
+                <button
+                  type="button"
+                  :aria-label="isLiked(track.uri) ? t('tracklist.unlike') : t('tracklist.like')"
+                  :class="[
+                    'size-7 rounded flex items-center justify-center transition-[opacity,color] cursor-pointer shrink-0',
+                    isLiked(track.uri)
+                      ? 'opacity-100 text-primary'
+                      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground',
+                  ]"
+                  @click.stop="libraryStore.toggleLike(track.uri)"
+                >
+                  <Heart :class="['size-4', isLiked(track.uri) ? 'fill-current' : '']" />
+                </button>
+
+                <button
+                  type="button"
+                  :aria-label="t('tracklist.addToQueue')"
+                  class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer shrink-0"
+                  @click.stop="playerStore.addToQueue(track)"
+                >
+                  <ListPlus class="size-4" />
+                </button>
+
+                <span class="text-xs text-muted-foreground tabular-nums w-10 text-right shrink-0">
+                  {{ formatDuration(track.durationMs) }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -423,110 +420,107 @@ const displayedPlaylists = computed(() => {
             {{ t('search.noTracks') }}
           </p>
           <div v-else class="flex flex-col gap-0.5">
-            <TrackContextMenu
+            <div
               v-for="track in displayedTracks"
               :key="track.uri"
-              :track="track"
+              v-track-menu="{ track }"
+              class="grid grid-cols-[1fr_minmax(120px,0.5fr)_124px] gap-3 items-center px-3 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+              @dblclick="playTrack(track)"
             >
-              <div
-                class="grid grid-cols-[1fr_minmax(120px,0.5fr)_124px] gap-3 items-center px-3 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-                @dblclick="playTrack(track)"
-              >
-                <div class="flex items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    :aria-label="t('common.playTrack')"
-                    class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-secondary cursor-pointer"
-                    @click="playTrack(track)"
+              <div class="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  :aria-label="t('common.playTrack')"
+                  class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-secondary cursor-pointer"
+                  @click="playTrack(track)"
+                >
+                  <img
+                    v-if="track.album?.imageUrl"
+                    :src="track.album.imageUrl"
+                    :alt="track.name"
+                    class="size-full object-cover"
+                    loading="lazy"
+                    decoding="async"
                   >
-                    <img
-                      v-if="track.album?.imageUrl"
-                      :src="track.album.imageUrl"
-                      :alt="track.name"
-                      class="size-full object-cover"
-                      loading="lazy"
-                      decoding="async"
-                    >
-                    <div v-else class="size-full flex items-center justify-center text-muted-foreground">
-                      <Music2 class="size-4" />
-                    </div>
-                    <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                      <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
-                      <Play v-else class="size-4 fill-current ml-0.5" />
-                    </span>
-                  </button>
-
-                  <div class="min-w-0 flex-1">
-                    <p
-                      :class="[
-                        'text-sm font-medium truncate',
-                        playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
-                      ]"
-                    >
-                      {{ track.name }}
-                    </p>
-                    <p class="text-xs text-muted-foreground truncate">
-                      <template v-if="track.artists?.length">
-                        <template v-for="(artist, idx) in track.artists" :key="artist.uri || idx">
-                          <button
-                            v-if="artist.uri"
-                            type="button"
-                            class="hover:underline hover:text-foreground cursor-pointer"
-                            @click.stop="libraryStore.openArtist(artist)"
-                          >
-                            {{ artist.name }}
-                          </button>
-                          <span v-else>{{ artist.name }}</span>
-                          <span v-if="idx < track.artists.length - 1">, </span>
-                        </template>
-                      </template>
-                      <span v-else>{{ formatArtists(track.artists) }}</span>
-                    </p>
+                  <div v-else class="size-full flex items-center justify-center text-muted-foreground">
+                    <Music2 class="size-4" />
                   </div>
-                </div>
-
-                <div class="min-w-0">
-                  <button
-                    v-if="track.album?.uri && track.album?.name"
-                    type="button"
-                    class="max-w-full text-sm text-muted-foreground hover:text-foreground hover:underline truncate text-left cursor-pointer"
-                    @click.stop="libraryStore.openAlbum(track.album)"
-                  >
-                    {{ track.album.name }}
-                  </button>
-                  <span v-else class="text-sm text-muted-foreground truncate block">
-                    {{ track.album?.name }}
+                  <span class="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                    <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
+                    <Play v-else class="size-4 fill-current ml-0.5" />
                   </span>
-                </div>
+                </button>
 
-                <div class="flex items-center justify-end gap-1">
-                  <button
-                    type="button"
-                    :aria-label="isLiked(track.uri) ? t('tracklist.unlike') : t('tracklist.like')"
+                <div class="min-w-0 flex-1">
+                  <p
                     :class="[
-                      'size-7 rounded flex items-center justify-center transition-[opacity,color] cursor-pointer',
-                      isLiked(track.uri)
-                        ? 'opacity-100 text-primary'
-                        : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground',
+                      'text-sm font-medium truncate',
+                      playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
                     ]"
-                    @click.stop="libraryStore.toggleLike(track.uri)"
                   >
-                    <Heart :class="['size-4', isLiked(track.uri) ? 'fill-current' : '']" />
-                  </button>
-                  <button
-                    type="button"
-                    :aria-label="t('tracklist.addToQueue')"
-                    class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
-                    @click.stop="playerStore.addToQueue(track)"
-                  >
-                    <ListPlus class="size-4" />
-                  </button>
-                  <span class="text-xs text-muted-foreground tabular-nums w-10 text-right">
-                    {{ formatDuration(track.durationMs) }}
-                  </span>
+                    {{ track.name }}
+                  </p>
+                  <p class="text-xs text-muted-foreground truncate">
+                    <template v-if="track.artists?.length">
+                      <template v-for="(artist, idx) in track.artists" :key="artist.uri || idx">
+                        <button
+                          v-if="artist.uri"
+                          type="button"
+                          class="hover:underline hover:text-foreground cursor-pointer"
+                          @click.stop="libraryStore.openArtist(artist)"
+                        >
+                          {{ artist.name }}
+                        </button>
+                        <span v-else>{{ artist.name }}</span>
+                        <span v-if="idx < track.artists.length - 1">, </span>
+                      </template>
+                    </template>
+                    <span v-else>{{ formatArtists(track.artists) }}</span>
+                  </p>
                 </div>
               </div>
-            </TrackContextMenu>
+
+              <div class="min-w-0">
+                <button
+                  v-if="track.album?.uri && track.album?.name"
+                  type="button"
+                  class="max-w-full text-sm text-muted-foreground hover:text-foreground hover:underline truncate text-left cursor-pointer"
+                  @click.stop="libraryStore.openAlbum(track.album)"
+                >
+                  {{ track.album.name }}
+                </button>
+                <span v-else class="text-sm text-muted-foreground truncate block">
+                  {{ track.album?.name }}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  :aria-label="isLiked(track.uri) ? t('tracklist.unlike') : t('tracklist.like')"
+                  :class="[
+                    'size-7 rounded flex items-center justify-center transition-[opacity,color] cursor-pointer',
+                    isLiked(track.uri)
+                      ? 'opacity-100 text-primary'
+                      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground',
+                  ]"
+                  @click.stop="libraryStore.toggleLike(track.uri)"
+                >
+                  <Heart :class="['size-4', isLiked(track.uri) ? 'fill-current' : '']" />
+                </button>
+                <button
+                  type="button"
+                  :aria-label="t('tracklist.addToQueue')"
+                  class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
+                  @click.stop="playerStore.addToQueue(track)"
+                >
+                  <ListPlus class="size-4" />
+                </button>
+                <span class="text-xs text-muted-foreground tabular-nums w-10 text-right">
+                  {{ formatDuration(track.durationMs) }}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 

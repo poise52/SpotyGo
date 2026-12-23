@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AudioLines, Disc3, Heart, Music2, Pause, Play, UserRound } from '@lucide/vue'
 import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
-import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
+import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Playlist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists } from '~/utils/format'
@@ -187,63 +187,60 @@ function isLiked(uri: string): boolean {
           </h2>
 
           <div class="flex gap-4 overflow-x-auto track-scroll pb-2">
-            <TrackContextMenu
+            <div
               v-for="(track, idx) in shelfRecent"
               :key="`${track.uri}-${idx}`"
-              :track="track"
+              v-track-menu="{ track }"
+              role="button"
+              tabindex="0"
+              class="w-[164px] shrink-0 group rounded-lg bg-secondary/45 hover:bg-secondary p-3 flex flex-col gap-3 transition-colors cursor-pointer"
+              @click="playRecent(track)"
+              @keydown.enter.prevent="playRecent(track)"
             >
-              <div
-                role="button"
-                tabindex="0"
-                class="w-[164px] shrink-0 group rounded-lg bg-secondary/45 hover:bg-secondary p-3 flex flex-col gap-3 transition-colors cursor-pointer"
-                @click="playRecent(track)"
-                @keydown.enter.prevent="playRecent(track)"
-              >
-                <div class="relative aspect-square w-full rounded-md overflow-hidden bg-accent">
-                  <img
-                    v-if="track.album?.imageUrl"
-                    :src="track.album.imageUrl"
-                    :alt="track.name"
-                    class="size-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  >
-                  <div v-else class="size-full flex items-center justify-center text-muted-foreground">
-                    <Music2 class="size-9" />
-                  </div>
-
-                  <button
-                    type="button"
-                    :aria-label="t('common.playTrack')"
-                    class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                    @click.stop="playRecent(track)"
-                  >
-                    <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
-                    <Play v-else class="size-4 fill-current ml-0.5" />
-                  </button>
+              <div class="relative aspect-square w-full rounded-md overflow-hidden bg-accent">
+                <img
+                  v-if="track.album?.imageUrl"
+                  :src="track.album.imageUrl"
+                  :alt="track.name"
+                  class="size-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                >
+                <div v-else class="size-full flex items-center justify-center text-muted-foreground">
+                  <Music2 class="size-9" />
                 </div>
 
-                <div class="min-w-0">
-                  <div class="flex items-center justify-between gap-1.5">
-                    <p
-                      :class="[
-                        'text-sm font-medium truncate',
-                        playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
-                      ]"
-                    >
-                      {{ track.name }}
-                    </p>
-                    <Heart
-                      v-if="isLiked(track.uri)"
-                      class="size-3.5 text-primary fill-current shrink-0"
-                    />
-                  </div>
-                  <p class="text-xs text-muted-foreground truncate mt-0.5">
-                    {{ formatArtists(track.artists) }}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  :aria-label="t('common.playTrack')"
+                  class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
+                  @click.stop="playRecent(track)"
+                >
+                  <Pause v-if="playerStore.isCurrentTrack(track.uri) && playerStore.isPlaying" class="size-4 fill-current" />
+                  <Play v-else class="size-4 fill-current ml-0.5" />
+                </button>
               </div>
-            </TrackContextMenu>
+
+              <div class="min-w-0">
+                <div class="flex items-center justify-between gap-1.5">
+                  <p
+                    :class="[
+                      'text-sm font-medium truncate',
+                      playerStore.isCurrentTrack(track.uri) ? 'text-primary' : 'text-foreground',
+                    ]"
+                  >
+                    {{ track.name }}
+                  </p>
+                  <Heart
+                    v-if="isLiked(track.uri)"
+                    class="size-3.5 text-primary fill-current shrink-0"
+                  />
+                </div>
+                <p class="text-xs text-muted-foreground truncate mt-0.5">
+                  {{ formatArtists(track.artists) }}
+                </p>
+              </div>
+            </div>
           </div>
         </section>
 
