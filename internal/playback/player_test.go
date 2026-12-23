@@ -604,3 +604,15 @@ func jamPlays() map[string]func(*Player) error {
 		"radio":   func(p *Player) error { return p.PlayRadio(context.Background(), albumTrack()) },
 	}
 }
+
+func TestPausedJamContextOfInactiveDeviceIsHidden(t *testing.T) {
+	player, engine, _ := newTestPlayer(t, false)
+	engine.update(false, func() { engine.state.IsJam = true; engine.state.Status = domain.StatusPaused })
+	if player.State().IsJam {
+		t.Fatal("remembered jam context must not look like a live jam")
+	}
+	engine.update(false, func() { engine.state.Status = domain.StatusPlaying })
+	if !player.State().IsJam {
+		t.Fatal("jam playing elsewhere must be visible")
+	}
+}

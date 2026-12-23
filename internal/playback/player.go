@@ -181,7 +181,8 @@ func (p *Player) composeLocked() domain.PlayerState {
 	for i := range p.raw.Queue {
 		native[i] = *p.describeLocked(&p.raw.Queue[i])
 	}
-	if view.IsJam {
+	if p.raw.IsJam {
+		view.IsJam = p.active || view.Status == domain.StatusPlaying
 		view.Queue = native[:min(len(native), upcomingLimit)]
 		return view
 	}
