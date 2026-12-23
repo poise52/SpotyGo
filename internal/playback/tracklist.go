@@ -18,6 +18,8 @@ type trackList struct {
 	shuffled bool
 	wrap     bool
 	known    map[string]struct{}
+
+	nextOffset int
 }
 
 func newTrackList(source string, tracks []domain.Track, startURI string, shuffled, wrap bool, nextID func() string) (*trackList, error) {
@@ -43,6 +45,46 @@ func newTrackList(source string, tracks []domain.Track, startURI string, shuffle
 	return list, nil
 }
 
+func restoreTrackList(saved domain.SessionList, nextID func() string) (*trackList, bool) {
+	order := slices.Sorted(slices.Values(saved.Order))
+	complete := len(order) == len(saved.Tracks) && saved.Cursor >= 0 && saved.Cursor < len(order)
+	for i, index := range order {
+		complete = complete && i == index
+	}
+	if !complete {
+		return nil, false
+	}
+
+	list := &trackList{
+		source:     saved.Source,
+		items:      saved.Tracks,
+		order:      saved.Order,
+		cursor:     saved.Cursor,
+		shuffled:   saved.Shuffled,
+		wrap:       saved.Wrap,
+		known:      make(map[string]struct{}, len(saved.Tracks)),
+		nextOffset: saved.NextOffset,
+	}
+	for i := range list.items {
+		list.items[i].QueueID = nextID()
+		list.items[i].QueueSource = domain.QueueSourceContext
+		list.known[list.items[i].URI] = struct{}{}
+	}
+	return list, true
+}
+
+func (l *trackList) snapshot() *domain.SessionList {
+	return &domain.SessionList{
+		Source:     l.source,
+		Tracks:     slices.Clone(l.items),
+		Order:      slices.Clone(l.order),
+		Cursor:     l.cursor,
+		NextOffset: l.nextOffset,
+		Shuffled:   l.shuffled,
+		Wrap:       l.wrap,
+	}
+}
+
 func (l *trackList) current() domain.Track {
 	return l.items[l.order[l.cursor]]
 }
@@ -64,7 +106,15 @@ func (l *trackList) back() bool {
 }
 
 func (l *trackList) moveTo(queueID string) bool {
-	position := slices.IndexFunc(l.order, func(index int) bool { return l.items[index].QueueID == queueID })
+	return l.moveWhere(func(track domain.Track) bool { return track.QueueID == queueID })
+}
+
+func (l *trackList) moveToURI(uri string) bool {
+	return l.moveWhere(func(track domain.Track) bool { return track.URI == uri })
+}
+
+func (l *trackList) moveWhere(matches func(domain.Track) bool) bool {
+	position := slices.IndexFunc(l.order, func(index int) bool { return matches(l.items[index]) })
 	if position < 0 {
 		return false
 	}

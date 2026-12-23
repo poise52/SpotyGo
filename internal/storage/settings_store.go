@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -20,19 +19,11 @@ type SettingsStore struct {
 var _ domain.SettingsStore = (*SettingsStore)(nil)
 
 func NewSettingsStore(appName string) (*SettingsStore, error) {
-	configDir, err := os.UserConfigDir()
+	path, err := configPath(appName, "settings.json")
 	if err != nil {
-		return nil, fmt.Errorf("resolve user config dir: %w", err)
+		return nil, err
 	}
-
-	dir := filepath.Join(configDir, appName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create config dir: %w", err)
-	}
-
-	return &SettingsStore{
-		path: filepath.Join(dir, "settings.json"),
-	}, nil
+	return &SettingsStore{path: path}, nil
 }
 
 func (s *SettingsStore) Load() (domain.AppSettings, error) {
@@ -66,15 +57,7 @@ func (s *SettingsStore) Save(settings domain.AppSettings) error {
 		return fmt.Errorf("encode settings: %w", err)
 	}
 
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
-		return fmt.Errorf("write temp settings file: %w", err)
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("commit settings file: %w", err)
-	}
-	return nil
+	return writeAtomic(s.path, data)
 }
 
 func NormalizeSettings(s domain.AppSettings) domain.AppSettings {

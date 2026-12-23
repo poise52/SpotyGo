@@ -16,7 +16,7 @@ func (p *Player) Enqueue(ctx context.Context, track domain.Track) error {
 
 	p.mu.Lock()
 	jam := p.raw.IsJam
-	playsElsewhere := !p.active && p.raw.Track != nil
+	playsElsewhere := !p.active && p.raw.Track != nil && !p.standsByLocked()
 	p.mu.Unlock()
 
 	if jam {

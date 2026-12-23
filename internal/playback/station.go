@@ -19,14 +19,22 @@ const (
 type seedSource func(ctx context.Context) ([]domain.Track, error)
 
 type station struct {
-	uri   string
-	load  seedSource
-	seeds []domain.Track
-	used  map[string]struct{}
+	uri    string
+	load   seedSource
+	origin *domain.Track
+	seeds  []domain.Track
+	used   map[string]struct{}
 }
 
-func newStation(uri string, load seedSource, seeds ...domain.Track) *station {
-	return &station{uri: uri, load: load, seeds: seeds, used: make(map[string]struct{})}
+func newStation(uri string, load seedSource) *station {
+	return &station{uri: uri, load: load, used: make(map[string]struct{})}
+}
+
+func newRadio(uri string, load seedSource, origin domain.Track) *station {
+	radio := newStation(uri, load)
+	radio.origin = &origin
+	radio.seeds = []domain.Track{origin}
+	return radio
 }
 
 func (s *station) nextSeed(ctx context.Context) (domain.Track, error) {
@@ -76,7 +84,7 @@ func (p *Player) PlayRadio(ctx context.Context, seed domain.Track) error {
 	defer p.operations.Unlock()
 
 	uri := domain.TrackStationPrefix + strings.TrimPrefix(seed.URI, trackURIPrefix)
-	return p.advanceStation(ctx, newStation(uri, p.similarSeeds(seed), seed))
+	return p.advanceStation(ctx, newRadio(uri, p.similarSeeds(seed), seed))
 }
 
 func (p *Player) advanceStation(ctx context.Context, current *station) error {

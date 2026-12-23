@@ -147,13 +147,18 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 	p.list = list
 	p.sourceStarted = time.Now()
 	if sourceURI == likedTracksURI {
-		extendCtx, stop := context.WithCancel(p.ctx)
-		p.stopExtend = stop
-		go p.extendList(extendCtx, list, len(tracks))
+		list.nextOffset = len(tracks)
+		p.extendLocked(list)
 	}
 	p.publishLocked()
 	p.armHandoffLocked()
 	return nil
+}
+
+func (p *Player) extendLocked(list *trackList) {
+	ctx, stop := context.WithCancel(p.ctx)
+	p.stopExtend = stop
+	go p.extendList(ctx, list, list.nextOffset)
 }
 
 func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
@@ -175,6 +180,10 @@ func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
 		}
 		short := len(list.upcoming(upcomingLimit)) < upcomingLimit
 		list.append(page.Items, p.nextID)
+		list.nextOffset = offset
+		if finished {
+			list.nextOffset = 0
+		}
 		if short || finished {
 			p.publishLocked()
 			p.armHandoffLocked()
@@ -189,6 +198,9 @@ func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
 func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 	p.operations.Lock()
 	defer p.operations.Unlock()
+	if err := p.wake(ctx); err != nil {
+		return err
+	}
 
 	p.mu.Lock()
 	if queued, ok := p.takeQueuedLocked(track.QueueID); ok {
@@ -322,6 +334,9 @@ func (p *Player) Stop(ctx context.Context) error {
 	p.armHandoffLocked()
 	p.mu.Unlock()
 
+	if err := p.sessions.Save(domain.PlaybackSession{}); err != nil {
+		p.log.Warn("clear playback session failed", "error", err)
+	}
 	if !active {
 		return nil
 	}
@@ -331,6 +346,9 @@ func (p *Player) Stop(ctx context.Context) error {
 func (p *Player) Next(ctx context.Context) error {
 	p.operations.Lock()
 	defer p.operations.Unlock()
+	if err := p.wake(ctx); err != nil {
+		return err
+	}
 
 	p.mu.Lock()
 	if !p.active {
@@ -364,6 +382,9 @@ func (p *Player) Next(ctx context.Context) error {
 func (p *Player) Prev(ctx context.Context) error {
 	p.operations.Lock()
 	defer p.operations.Unlock()
+	if err := p.wake(ctx); err != nil {
+		return err
+	}
 
 	p.mu.Lock()
 	if !p.active {

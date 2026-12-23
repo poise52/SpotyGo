@@ -50,14 +50,18 @@ type handoff struct {
 }
 
 type Player struct {
-	log     *slog.Logger
-	engine  domain.PlayerEngine
-	catalog Catalog
-	bus     domain.EventBus
-	ctx     context.Context
-	cancel  context.CancelFunc
+	log      *slog.Logger
+	engine   domain.PlayerEngine
+	catalog  Catalog
+	bus      domain.EventBus
+	sessions SessionStore
+	ctx      context.Context
+	cancel   context.CancelFunc
 
-	operations sync.Mutex
+	operations   sync.Mutex
+	closeOnce    sync.Once
+	sessionDirty chan struct{}
+	keeperDone   chan struct{}
 
 	mu            sync.Mutex
 	raw           domain.PlayerState
@@ -75,38 +79,50 @@ type Player struct {
 	deviceID      string
 	remoteID      string
 	interrupted   *interruption
+	saved         *domain.PlaybackSession
+	sessionMark   sessionMark
 	metadata      map[string]domain.Track
 	entrySeq      uint64
 	revision      uint64
 	changed       chan struct{}
 }
 
-func NewPlayer(log *slog.Logger, engine domain.PlayerEngine, catalog Catalog, bus domain.EventBus) *Player {
+func NewPlayer(log *slog.Logger, engine domain.PlayerEngine, catalog Catalog, bus domain.EventBus, sessions SessionStore) *Player {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Player{
-		log:      log,
-		engine:   engine,
-		catalog:  catalog,
-		bus:      bus,
-		ctx:      ctx,
-		cancel:   cancel,
-		raw:      engine.State(),
-		metadata: make(map[string]domain.Track),
-		changed:  make(chan struct{}),
+		log:          log,
+		engine:       engine,
+		catalog:      catalog,
+		bus:          bus,
+		sessions:     sessions,
+		sessionDirty: make(chan struct{}, 1),
+		keeperDone:   make(chan struct{}),
+		ctx:          ctx,
+		cancel:       cancel,
+		raw:          engine.State(),
+		metadata:     make(map[string]domain.Track),
+		changed:      make(chan struct{}),
 	}
+	p.loadSession()
 	p.view = p.composeLocked()
 	engine.Observe(p.onEngineUpdate)
+	go p.keepSession()
 	return p
 }
 
 func (p *Player) Close() {
-	p.cancel()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.dropSourceLocked()
-	if p.handoffTimer != nil {
-		p.handoffTimer.Stop()
-	}
+	p.closeOnce.Do(func() {
+		p.cancel()
+		<-p.keeperDone
+		p.saveSession()
+
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.dropSourceLocked()
+		if p.handoffTimer != nil {
+			p.handoffTimer.Stop()
+		}
+	})
 }
 
 func (p *Player) State() domain.PlayerState {
@@ -122,7 +138,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	if update.Active && !p.active {
 		p.remoteID = ""
 	}
-	if p.active && !update.Active && p.raw.Track != nil {
+	if p.raw.Track != nil && (p.active && !update.Active || p.replacedElsewhere(previous, update)) {
 		p.dropSourceLocked()
 	}
 	lost := p.recoverLocked(previous, p.active, update)
@@ -137,6 +153,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 		isPlayableContext(p.raw.ContextURI) && time.Since(p.sourceStarted) > contextGrace {
 		p.dropSourceLocked()
 	}
+	p.restoreSessionLocked(update)
 	p.publishLocked()
 	p.armHandoffLocked()
 	missing := p.claimMissingMetadataLocked()
@@ -149,6 +166,10 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	if len(missing) > 0 {
 		go p.loadMetadata(missing)
 	}
+}
+
+func (p *Player) replacedElsewhere(previous domain.PlayerState, update domain.EngineUpdate) bool {
+	return !p.active && !update.Active && previous.Track != nil && previous.Track.URI != update.State.Track.URI
 }
 
 func (p *Player) trackStartedLocked(previous *domain.Track) {
@@ -174,6 +195,7 @@ func (p *Player) publishLocked() {
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.bus.Emit(domain.EventPlayerState, p.view)
+	p.touchSessionLocked()
 }
 
 func (p *Player) composeLocked() domain.PlayerState {
@@ -324,6 +346,7 @@ func (p *Player) dropSourceLocked() {
 	p.list = nil
 	p.station = nil
 	p.outsideList = false
+	p.saved = nil
 }
 
 func (p *Player) waitFor(ctx context.Context, timeout time.Duration, ready func() bool) bool {

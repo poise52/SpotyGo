@@ -206,7 +206,7 @@ func newTestPlayer(t *testing.T, active bool) (*Player, *fakeEngine, *fakeCatalo
 	t.Helper()
 	engine := &fakeEngine{active: active, state: domain.PlayerState{DeviceName: "SpotyGo", Repeat: domain.RepeatOff}}
 	catalog := &fakeCatalog{}
-	player := NewPlayer(slog.New(slog.NewTextHandler(io.Discard, nil)), engine, catalog, discardBus{})
+	player := NewPlayer(slog.New(slog.NewTextHandler(io.Discard, nil)), engine, catalog, discardBus{}, &memorySessions{})
 	t.Cleanup(player.Close)
 	engine.update(false, func() {})
 	return player, engine, catalog

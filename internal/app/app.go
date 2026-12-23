@@ -56,6 +56,11 @@ func Run(embeddedAssets fs.FS) error {
 		return fmt.Errorf("init token store: %w", err)
 	}
 
+	sessionStore, err := storage.NewSessionStore(AppName)
+	if err != nil {
+		return fmt.Errorf("init playback session store: %w", err)
+	}
+
 	bus := newWailsEventBus()
 
 	authClient := api.NewAuthClient(logger, tokenStore, bus)
@@ -66,7 +71,7 @@ func Run(embeddedAssets fs.FS) error {
 
 	soloistEngine := soloist.NewEngine(logger, bus, AppName)
 	soloistEngine.Configure(initialSettings)
-	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus)
+	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus, sessionStore)
 	authClient.Observe(func(status domain.AuthStatus) {
 		libraryClient.ResetSession()
 		if status.Authenticated {

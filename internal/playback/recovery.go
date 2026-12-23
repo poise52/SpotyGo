@@ -32,8 +32,7 @@ func (p *Player) recoverLocked(previous domain.PlayerState, wasActive bool, upda
 	}
 
 	lost, state := p.interrupted, update.State
-	undecided := state.Track == nil || state.Status == domain.StatusStopped || state.Status == domain.StatusLoading
-	if lost == nil || undecided {
+	if lost == nil || isUndecided(state) {
 		return nil
 	}
 	p.interrupted = nil
@@ -41,6 +40,10 @@ func (p *Player) recoverLocked(previous domain.PlayerState, wasActive bool, upda
 		return nil
 	}
 	return lost
+}
+
+func isUndecided(state domain.PlayerState) bool {
+	return state.Track == nil || state.Status == domain.StatusStopped || state.Status == domain.StatusLoading
 }
 
 func (i *interruption) matches(state domain.PlayerState) bool {
