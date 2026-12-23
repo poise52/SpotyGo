@@ -4,7 +4,7 @@
 
 A lightweight, fast, **music-only**, **100% pure-Go zero-CGO** desktop Spotify client built with **Go**, **Wails v3.1 (`purego`)**, **Nuxt 4 SPA**, and **shadcn-vue**.
 
-SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in favor of instant startup, tiny native binaries, tight memory budgets (`debug.SetMemoryLimit(20 << 20)` + virtualized track tables), and a crisp obsidian split-panel interface inspired by Spotify Desktop.
+SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in favor of instant startup, tiny native binaries, tight memory budgets (`debug.SetMemoryLimit(64 << 20)` + virtualized track tables), and a crisp obsidian split-panel interface inspired by Spotify Desktop.
 
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-1db954)
 ![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)
@@ -19,7 +19,7 @@ SpotyGo strips away podcasts, audiobooks, promo banners, and visual clutter in f
 - **Full Jam Support**: live queue sync (`upcoming` + `previous` via `queue_changed` + `get_state`/`get_queue` snapshots), graceful `social-connect` session/participants/invite link + pure-SVG QR code support.
 - **Fast Navigation & Search**: `⌘K` / `Ctrl+K` command palette, full tabbed Search view (Tracks / Albums / Artists / Playlists) that also opens pasted Spotify playlist links, Home view with endless My Wave, popular Spotify playlists, 2×4 quick-access grid and music-only shelves, Back/Forward history stack, and dedicated Artist, Album, Playlist, and Liked Songs views.
 - **Right-Click Context Menu**: add/remove from editable playlists, like/unlike, add to queue, start an endless Track Radio, jump to Artist(s) or Album, and copy Spotify links/URIs.
-- **Low-Memory Engineering**: `debug.SetMemoryLimit(20 << 20)`, `debug.SetGCPercent(50)`, configurable cover quality (`small` / `medium` / `large`, default `medium`), virtualized track tables (`@tanstack/vue-virtual`), `decoding="async"` images, and Nuxt `appManifest`/`payloadExtraction` disabled.
+- **Low-Memory Engineering**: `debug.SetMemoryLimit(64 << 20)`, `debug.SetGCPercent(50)`, configurable cover quality (`small` / `medium` / `large`, default `medium`), virtualized track tables (`@tanstack/vue-virtual`), `decoding="async"` images, and Nuxt `appManifest`/`payloadExtraction` disabled.
 - **Bilingual UI (RU / EN)**: zero-dependency i18n with automatic system detection (`Auto` / `English` / `Русский`) that switches live without restarting Soloist.
 
 ## Quick Start & How to Connect

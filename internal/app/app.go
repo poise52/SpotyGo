@@ -23,11 +23,12 @@ const (
 	AppName    = "SpotyGo"
 	AppVersion = "0.1.0"
 
+	memoryLimit         = 64 << 20
 	playbackStopTimeout = 3 * time.Second
 )
 
 func Run(embeddedAssets fs.FS) error {
-	debug.SetMemoryLimit(20 << 20)
+	debug.SetMemoryLimit(memoryLimit)
 	debug.SetGCPercent(50)
 
 	distFS, err := fs.Sub(embeddedAssets, "frontend/dist")

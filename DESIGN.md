@@ -63,7 +63,7 @@ Roughly 60% obsidian/panel neutrals, 30% elevated surfaces and off-white typogra
 ## Performance & Memory Optimizations
 
 - **Pure Go Zero-CGO binary:** `go-librespot` and all C audio libraries removed; metadata/library/search run over `net/http` against Spotify Web API v1 with RFC 8252 OAuth 2.0 PKCE, while official Soloist handles DRM + Lossless playback (`~12 MiB` macOS binary / `~6.3 MiB` `.dmg`, Wake `wails.yaml` packaging).
-- **Backend RAM caps:** `debug.SetMemoryLimit(20 << 20)` and `debug.SetGCPercent(50)` in `internal/app/app.go`.
+- **Backend RAM caps:** `debug.SetMemoryLimit(64 << 20)` and `debug.SetGCPercent(50)` in `internal/app/app.go`.
 - **Metadata & artwork:** Default `ImageSize = "medium"` (user-configurable to `small`/`medium`/`large` in Settings) and Soloist cover selection prioritizing `default -> medium -> small -> large` to curb texture memory.
 - **SPA footprint:** `experimental: { appManifest: false, payloadExtraction: false }` in `nuxt.config.ts`.
 - **DOM & GPU efficiency:** Track rows in `TrackList` are virtualized via `@tanstack/vue-virtual` (`useVirtualizer`, fixed `56px` row height, `overscan: 8`) inside a slim-scrollbar native viewport; all cover/avatar `<img>` elements use `decoding="async"` (and `loading="lazy"` for list/grid items).
