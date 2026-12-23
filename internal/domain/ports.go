@@ -1,0 +1,45 @@
+package domain
+
+import (
+	"context"
+)
+
+type EventBus interface {
+	Emit(eventName string, payload any)
+}
+
+type CredentialStore interface {
+	Load() (*Credentials, error)
+	Save(creds *Credentials) error
+	Clear() error
+}
+
+type PlayerEngine interface {
+	RestoreSession(ctx context.Context) (AuthStatus, error)
+	LoginOAuth(ctx context.Context) (AuthStatus, error)
+	StartZeroconf(ctx context.Context) error
+	Logout(ctx context.Context) error
+	AuthStatus() AuthStatus
+
+	Play(ctx context.Context, uri string, contextURI string) error
+	Resume(ctx context.Context) error
+	Pause(ctx context.Context) error
+	TogglePlay(ctx context.Context) error
+	Next(ctx context.Context) error
+	Prev(ctx context.Context) error
+	Seek(ctx context.Context, positionMs int64) error
+	SetVolume(ctx context.Context, volume int) error
+	SetShuffle(ctx context.Context, enabled bool) error
+	SetRepeat(ctx context.Context, mode RepeatMode) error
+	AddToQueue(ctx context.Context, trackingURI string) error
+
+	State() PlayerState
+	Close() error
+}
+
+type LibraryProvider interface {
+	GetPlaylists(ctx context.Context, offset, limit int) ([]Playlist, error)
+	GetPlaylistTracks(ctx context.Context, playlistID string, offset, limit int) (TrackPage, error)
+	GetLikedTracks(ctx context.Context, offset, limit int) (TrackPage, error)
+	Search(ctx context.Context, query string, limit int) (SearchResult, error)
+}
