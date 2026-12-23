@@ -182,11 +182,11 @@ function isLiked(uri: string): boolean {
           <Music2 v-else class="size-16" />
         </div>
 
-        <div class="min-w-0 flex-1 flex flex-col gap-2 pb-1">
+        <div class="@container min-w-0 flex-1 flex flex-col gap-2 pb-1">
           <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {{ headerLabel }}
           </span>
-          <h1 class="font-heading text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-foreground line-clamp-2">
+          <h1 class="font-heading text-2xl @min-[200px]:text-3xl @xs:text-4xl font-extrabold tracking-tight leading-tight text-foreground line-clamp-2 wrap-anywhere">
             {{ headerTitle }}
           </h1>
           <p
