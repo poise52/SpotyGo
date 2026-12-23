@@ -74,6 +74,7 @@ type Player struct {
 	handoffTimer  *time.Timer
 	deviceID      string
 	remoteID      string
+	interrupted   *interruption
 	metadata      map[string]domain.Track
 	entrySeq      uint64
 	revision      uint64
@@ -124,6 +125,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	if p.active && !update.Active && p.raw.Track != nil {
 		p.dropSourceLocked()
 	}
+	resume := p.trackInterruptionLocked(previous, p.active, update)
 	p.active = update.Active
 	if p.raw.Track == nil {
 		p.handoff = nil
@@ -139,6 +141,10 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	p.armHandoffLocked()
 	missing := p.claimMissingMetadataLocked()
 	p.mu.Unlock()
+
+	if resume {
+		go p.resumeInterrupted(update.State.Track.URI)
+	}
 
 	if len(missing) > 0 {
 		go p.loadMetadata(missing)

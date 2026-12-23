@@ -21,13 +21,14 @@ type fakeEngine struct {
 	calls    []string
 	queueErr error
 	liveJam  bool
+	offline  bool
 	observer func(domain.EngineUpdate)
 }
 
 func (f *fakeEngine) update(started bool, change func()) {
 	f.mu.Lock()
 	change()
-	update := domain.EngineUpdate{State: f.state, Active: f.active, TrackStarted: started}
+	update := domain.EngineUpdate{State: f.state, Active: f.active, Connected: !f.offline, TrackStarted: started}
 	observer := f.observer
 	f.mu.Unlock()
 	observer(update)
@@ -614,5 +615,46 @@ func TestPausedJamContextOfInactiveDeviceIsHidden(t *testing.T) {
 	engine.update(false, func() { engine.state.Status = domain.StatusPlaying })
 	if !player.State().IsJam {
 		t.Fatal("jam playing elsewhere must be visible")
+	}
+}
+
+func TestPlaybackResumesAfterEngineRestart(t *testing.T) {
+	cases := map[string]struct {
+		before, after domain.PlaybackStatus
+		restored      string
+		want          bool
+	}{
+		"playing track is resumed":     {domain.StatusPlaying, domain.StatusPaused, "spotify:track:c0", true},
+		"paused track stays paused":    {domain.StatusPaused, domain.StatusPaused, "spotify:track:c0", false},
+		"other track is left alone":    {domain.StatusPlaying, domain.StatusPaused, "spotify:track:zz", false},
+		"playback elsewhere continues": {domain.StatusPlaying, domain.StatusPlaying, "spotify:track:c0", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			player, engine, _ := newTestPlayer(t, true)
+			playAlbum(engine)
+			engine.update(false, func() { engine.state.Status = tc.before })
+			engine.took()
+
+			engine.update(false, func() {
+				engine.offline, engine.active = true, false
+				engine.state = domain.PlayerState{Status: domain.StatusStopped}
+			})
+			engine.update(false, func() { engine.offline = false })
+			engine.update(true, func() {
+				engine.state.Track = &domain.Track{URI: tc.restored, Name: "Restored"}
+				engine.state.Status = tc.after
+			})
+
+			deadline := time.Now().Add(300 * time.Millisecond)
+			resumed := false
+			for !resumed && time.Now().Before(deadline) {
+				resumed = slices.Contains(engine.took(), "resume")
+				time.Sleep(5 * time.Millisecond)
+			}
+			if resumed != tc.want {
+				t.Fatalf("resumed=%v, want %v; state %+v", resumed, tc.want, player.State())
+			}
+		})
 	}
 }

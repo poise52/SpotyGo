@@ -112,6 +112,7 @@ func (s PlayerState) PositionAt(nowMs int64) int64 {
 type EngineUpdate struct {
 	State        PlayerState
 	Active       bool
+	Connected    bool
 	TrackStarted bool
 }
 

@@ -246,7 +246,12 @@ func (e *Engine) notify(trackStarted bool) {
 
 	e.mu.RLock()
 	observer := e.observer
-	update := domain.EngineUpdate{State: e.state, Active: e.isActive, TrackStarted: trackStarted}
+	update := domain.EngineUpdate{
+		State:        e.state,
+		Active:       e.isActive,
+		Connected:    e.conn != nil,
+		TrackStarted: trackStarted,
+	}
 	e.mu.RUnlock()
 	if observer != nil {
 		observer(update)

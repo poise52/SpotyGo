@@ -315,6 +315,7 @@ func (p *Player) Stop(ctx context.Context) error {
 	p.queue = nil
 	p.history = nil
 	p.handoff = nil
+	p.interrupted = nil
 	p.deviceID = ""
 	p.remoteID = ""
 	p.publishLocked()
