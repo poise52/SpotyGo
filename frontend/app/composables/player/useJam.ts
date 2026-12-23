@@ -40,15 +40,10 @@ export function useJam(isJam: Ref<boolean>) {
     toast.success(isHost ? t('toast.jamEnded') : t('toast.jamLeft'))
   }
 
-  function blocksPlayback(): boolean {
-    if (isJam.value) toast.info(t('toast.jamBlocksPlayback'))
-    return isJam.value
-  }
-
   watch(isJam, (active) => {
     if (active) void loadJamInfo()
     else resetJam()
   })
 
-  return { jamInfo, loadJamInfo, setJamControl, endOrLeaveJam, blocksPlayback }
+  return { jamInfo, loadJamInfo, setJamControl, endOrLeaveJam }
 }

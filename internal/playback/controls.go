@@ -15,6 +15,7 @@ const (
 	remoteWindow       = 50
 	remoteWindowBefore = 10
 	deviceLookupTries  = 4
+	jamExitTimeout     = 2 * time.Second
 	deviceLookupDelay  = 400 * time.Millisecond
 )
 
@@ -43,10 +44,12 @@ func (p *Player) playContext(ctx context.Context, contextURI, trackURI string) e
 		request.DeviceID = remote
 		return p.catalog.StartPlayback(ctx, request)
 	}
-	if p.State().IsJam {
-		return domain.ErrJamActive
-	}
 	return p.playNative(ctx, func() error {
+		if p.State().IsJam {
+			if err := p.leaveJamContext(ctx, contextURI); err != nil || request.OffsetURI == "" {
+				return err
+			}
+		}
 		if request.OffsetURI == "" {
 			return p.engine.Play(ctx, contextURI, "")
 		}
@@ -121,6 +124,9 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 	}
 	if err := p.activate(ctx); err != nil {
 		return err
+	}
+	if jam && p.leaveJamContext(ctx, list.current().Album.URI) == nil {
+		jam = false
 	}
 	if !jam && repeatsContext {
 		if err := p.engine.SetRepeat(ctx, domain.RepeatOff); err != nil {
@@ -490,6 +496,19 @@ func (p *Player) activate(ctx context.Context) error {
 	}
 	if !p.waitFor(ctx, activationTimeout, func() bool { return p.active }) {
 		return domain.ErrDeviceNotFound
+	}
+	return nil
+}
+
+func (p *Player) leaveJamContext(ctx context.Context, contextURI string) error {
+	if contextURI == "" {
+		return domain.ErrJamActive
+	}
+	if err := p.engine.Play(ctx, contextURI, ""); err != nil {
+		return err
+	}
+	if !p.waitFor(ctx, jamExitTimeout, func() bool { return !p.raw.IsJam }) {
+		return domain.ErrJamActive
 	}
 	return nil
 }

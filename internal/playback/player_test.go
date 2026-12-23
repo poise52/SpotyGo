@@ -20,6 +20,7 @@ type fakeEngine struct {
 	active   bool
 	calls    []string
 	queueErr error
+	liveJam  bool
 	observer func(domain.EngineUpdate)
 }
 
@@ -58,6 +59,9 @@ func (f *fakeEngine) start(uri string) {
 
 func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 	f.record("play " + uri)
+	if !strings.HasPrefix(uri, trackURIPrefix) && !f.liveJam {
+		f.update(false, func() { f.state.IsJam = false; f.state.ContextURI = uri })
+	}
 	if strings.HasPrefix(uri, trackURIPrefix) {
 		f.update(false, func() { f.state.ContextURI = uri; f.state.Queue = nil })
 		f.start(uri)
@@ -547,21 +551,56 @@ func TestStationEndsWhenAnotherContextStarts(t *testing.T) {
 	}
 }
 
-func TestJamBlocksContextsAndStations(t *testing.T) {
+func TestLiveJamRejectsContextsAndStations(t *testing.T) {
+	for name, play := range jamPlays() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			player, engine, catalog := newTestPlayer(t, true)
+			catalog.top = []domain.Track{albumTrack()}
+			engine.liveJam = true
+			engine.update(false, func() { engine.state.IsJam = true })
+
+			if err := play(player); !errors.Is(err, domain.ErrJamActive) {
+				t.Fatalf("expected ErrJamActive, got %v", err)
+			}
+			if slices.Contains(engine.took(), "play "+albumTrack().URI) {
+				t.Fatal("track of a live jam must not be replaced")
+			}
+		})
+	}
+}
+
+func TestStaleJamContextIsLeftBeforePlayback(t *testing.T) {
+	for name, play := range jamPlays() {
+		t.Run(name, func(t *testing.T) {
+			player, engine, catalog := newTestPlayer(t, true)
+			catalog.top = []domain.Track{albumTrack()}
+			engine.update(false, func() { engine.state.IsJam = true })
+
+			must(t, play(player))
+			if player.State().IsJam {
+				t.Fatal("stale jam context must be left")
+			}
+		})
+	}
 	player, engine, _ := newTestPlayer(t, true)
 	engine.update(false, func() { engine.state.IsJam = true })
-	engine.took()
-
-	for name, play := range map[string]func() error{
-		"context": func() error { return player.PlayContext(t.Context(), "spotify:playlist:p", "") },
-		"wave":    func() error { return player.PlayWave(t.Context()) },
-		"radio":   func() error { return player.PlayRadio(t.Context(), makeTracks(1)[0]) },
-	} {
-		if err := play(); !errors.Is(err, domain.ErrJamActive) {
-			t.Fatalf("%s: expected ErrJamActive, got %v", name, err)
-		}
+	next := albumTrack()
+	next.URI = "spotify:track:next"
+	must(t, player.PlayTracks(t.Context(), []domain.Track{albumTrack(), next}, "", "spotify:playlist:p"))
+	if queue := player.State().Queue; len(queue) != 1 || queue[0].URI != next.URI {
+		t.Fatalf("expected own queue after a stale jam, got %+v", queue)
 	}
-	if calls := engine.took(); len(calls) != 0 {
-		t.Fatalf("engine must stay untouched in a jam, got %v", calls)
+}
+
+func albumTrack() domain.Track {
+	return domain.Track{URI: "spotify:track:seed", Name: "Seed", Album: domain.Album{URI: "spotify:album:seed"}}
+}
+
+func jamPlays() map[string]func(*Player) error {
+	return map[string]func(*Player) error{
+		"context": func(p *Player) error { return p.PlayContext(context.Background(), "spotify:playlist:p", "") },
+		"wave":    func(p *Player) error { return p.PlayWave(context.Background()) },
+		"radio":   func(p *Player) error { return p.PlayRadio(context.Background(), albumTrack()) },
 	}
 }
