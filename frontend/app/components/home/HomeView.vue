@@ -117,7 +117,7 @@ function isLiked(uri: string): boolean {
             <span class="min-w-0 flex-1">
               <span class="block font-heading text-lg font-bold text-foreground truncate">{{ t('home.wave') }}</span>
               <span class="block text-sm text-muted-foreground truncate">
-                {{ playerStore.isWave ? t('home.wavePlaying') : t('home.waveHint') }}
+                {{ playerStore.isWave && playerStore.isPlaying ? t('home.wavePlaying') : t('home.waveHint') }}
               </span>
             </span>
             <span class="size-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 group-hover:scale-[1.04] group-active:scale-95 transition-transform duration-150">
