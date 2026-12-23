@@ -1,0 +1,264 @@
+<script setup lang="ts">
+import { Disc3, ListPlus, Loader2, Music2, Search, UserRound } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import {
+  CommandDialog,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from '~/components/ui/command'
+import type { SearchResult } from '~/bindings/spotygo/internal/domain/models'
+import { formatArtists, formatDuration } from '~/utils/format'
+
+const props = defineProps<{
+  open: boolean
+}>()
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+}>()
+
+const libraryStore = useLibraryStore()
+const playerStore = usePlayerStore()
+
+const query = ref('')
+const loading = ref(false)
+const results = ref<SearchResult | null>(null)
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let requestSeq = 0
+
+const trimmedQuery = computed(() => query.value.trim())
+const hasResults = computed(() => {
+  const r = results.value
+  if (!r) return false
+  return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0
+})
+
+function clearTimer() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (!isOpen) {
+      clearTimer()
+      requestSeq++
+      loading.value = false
+    }
+  },
+)
+
+watch(query, (next) => {
+  clearTimer()
+  const text = next.trim()
+  if (!text) {
+    requestSeq++
+    results.value = null
+    loading.value = false
+    return
+  }
+
+  loading.value = true
+  debounceTimer = setTimeout(async () => {
+    const seq = ++requestSeq
+    try {
+      const res = await libraryStore.search(text, 8)
+      if (seq !== requestSeq) return
+      results.value = res
+    } catch (err) {
+      if (seq === requestSeq) {
+        toast.error(`Ошибка поиска: ${String(err)}`)
+      }
+    } finally {
+      if (seq === requestSeq) {
+        loading.value = false
+      }
+    }
+  }, 280)
+})
+
+onUnmounted(() => {
+  clearTimer()
+})
+
+function closeDialog() {
+  emit('update:open', false)
+}
+
+function playTrack(uri: string) {
+  playerStore.play(uri)
+  closeDialog()
+}
+
+function playContext(uri: string) {
+  playerStore.play('', uri)
+  closeDialog()
+}
+</script>
+
+<template>
+  <CommandDialog
+    :open="open"
+    title="Поиск музыки"
+    description="Поиск треков, альбомов и исполнителей в Spotify"
+    @update:open="emit('update:open', $event)"
+  >
+    <div class="flex h-11 items-center gap-2.5 border-b border-border px-3.5">
+      <Search class="size-4 shrink-0 text-muted-foreground" />
+      <input
+        v-model="query"
+        type="text"
+        autofocus
+        placeholder="Треки, альбомы, исполнители..."
+        class="h-10 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-hidden focus-visible:shadow-none"
+      >
+      <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin text-muted-foreground" />
+    </div>
+
+    <CommandList class="max-h-[420px]">
+      <div
+        v-if="!trimmedQuery"
+        class="py-10 px-4 text-center text-sm text-muted-foreground"
+      >
+        Введи название трека, альбома или исполнителя
+      </div>
+
+      <div
+        v-else-if="loading && !hasResults"
+        class="py-10 px-4 text-center text-sm text-muted-foreground"
+      >
+        Поиск...
+      </div>
+
+      <div
+        v-else-if="!loading && !hasResults"
+        class="py-10 px-4 text-center text-sm text-muted-foreground"
+      >
+        Ничего не найдено
+      </div>
+
+      <template v-else-if="results">
+        <CommandGroup v-if="results.tracks.length > 0" heading="Треки">
+          <CommandItem
+            v-for="track in results.tracks"
+            :key="track.uri"
+            :value="track.uri"
+            class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
+            @select="playTrack(track.uri)"
+          >
+            <img
+              v-if="track.album?.imageUrl"
+              :src="track.album.imageUrl"
+              :alt="track.name"
+              class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
+            >
+            <div
+              v-else
+              class="size-9 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+            >
+              <Music2 class="size-4" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-foreground truncate">
+                {{ track.name }}
+              </p>
+              <p class="text-xs text-muted-foreground truncate">
+                {{ formatArtists(track.artists) }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              aria-label="Добавить в очередь"
+              class="size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0 cursor-pointer"
+              @click.stop="playerStore.addToQueue(track.uri)"
+            >
+              <ListPlus class="size-4" />
+            </button>
+
+            <span class="text-xs text-muted-foreground tabular-nums shrink-0 w-10 text-right">
+              {{ formatDuration(track.durationMs) }}
+            </span>
+          </CommandItem>
+        </CommandGroup>
+
+        <CommandSeparator v-if="results.tracks.length > 0 && results.albums.length > 0" />
+
+        <CommandGroup v-if="results.albums.length > 0" heading="Альбомы">
+          <CommandItem
+            v-for="album in results.albums"
+            :key="album.uri"
+            :value="album.uri"
+            class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
+            @select="playContext(album.uri)"
+          >
+            <img
+              v-if="album.imageUrl"
+              :src="album.imageUrl"
+              :alt="album.name"
+              class="size-9 rounded-sm object-cover shrink-0 bg-secondary"
+            >
+            <div
+              v-else
+              class="size-9 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+            >
+              <Disc3 class="size-4" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-foreground truncate">
+                {{ album.name }}
+              </p>
+              <p class="text-xs text-muted-foreground truncate tabular-nums">
+                {{ formatArtists(album.artists) }}
+                <span v-if="album.year"> · {{ album.year }}</span>
+              </p>
+            </div>
+          </CommandItem>
+        </CommandGroup>
+
+        <CommandSeparator
+          v-if="(results.tracks.length > 0 || results.albums.length > 0) && results.artists.length > 0"
+        />
+
+        <CommandGroup v-if="results.artists.length > 0" heading="Исполнители">
+          <CommandItem
+            v-for="artist in results.artists"
+            :key="artist.uri"
+            :value="artist.uri"
+            class="flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer"
+            @select="playContext(artist.uri)"
+          >
+            <img
+              v-if="artist.imageUrl"
+              :src="artist.imageUrl"
+              :alt="artist.name"
+              class="size-9 rounded-full object-cover shrink-0 bg-secondary"
+            >
+            <div
+              v-else
+              class="size-9 rounded-full bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
+            >
+              <UserRound class="size-4" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-foreground truncate">
+                {{ artist.name }}
+              </p>
+              <p class="text-xs text-muted-foreground truncate">
+                Исполнитель
+              </p>
+            </div>
+          </CommandItem>
+        </CommandGroup>
+      </template>
+    </CommandList>
+  </CommandDialog>
+</template>
