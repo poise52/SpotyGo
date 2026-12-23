@@ -1,0 +1,58 @@
+version: '3'
+
+vars:
+  APP_NAME: SpotyGo
+  BIN_DIR: bin
+
+tasks:
+  bindings:generate:
+    desc: Генерация TypeScript-биндингов из Go-сервисов
+    cmds:
+      - wails3 generate bindings -ts -d frontend/app/bindings ./...
+
+  frontend:install:
+    dir: frontend
+    cmds:
+      - bun install
+
+  frontend:dev:
+    dir: frontend
+    cmds:
+      - bun run dev --port 3000
+
+  frontend:build:
+    dir: frontend
+    cmds:
+      - bun run generate
+
+  dev:build:
+    desc: Сборка Go-бинарника для dev-режима (с заглушкой frontend/dist для go:embed)
+    cmds:
+      - mkdir -p frontend/dist {{.BIN_DIR}}
+      - touch frontend/dist/.gitkeep
+      - task: bindings:generate
+      - go build -o {{.BIN_DIR}}/{{.APP_NAME}} .
+
+  dev:run:
+    desc: Запуск dev-приложения с прокси на Nuxt HMR
+    env:
+      FRONTEND_DEVSERVER_URL: http://localhost:3000
+    cmds:
+      - ./{{.BIN_DIR}}/{{.APP_NAME}}
+
+  dev:
+    desc: Единый запуск Wails v3 + Nuxt dev-сервера
+    cmds:
+      - wails3 dev -config ./build/config.yml
+
+  build:
+    desc: Production-сборка (биндинги -> Nuxt static -> Go binary)
+    cmds:
+      - task: bindings:generate
+      - task: frontend:build
+      - mkdir -p {{.BIN_DIR}}
+      - go build -tags production -o {{.BIN_DIR}}/{{.APP_NAME}} .
+
+  run:
+    cmds:
+      - ./{{.BIN_DIR}}/{{.APP_NAME}}
