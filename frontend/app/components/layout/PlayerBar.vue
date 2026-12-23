@@ -31,14 +31,14 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from 'reka-ui'
+import PlaybackProgress from '~/components/layout/PlaybackProgress.vue'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Slider } from '~/components/ui/slider'
 import { RepeatMode } from '~/bindings/spotygo/internal/domain/models'
-import { formatArtists, formatDuration } from '~/utils/format'
+import { formatArtists } from '~/utils/format'
 
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
-const { displayMs, onDrag, onCommit } = usePlayerProgress()
 const { t } = useI18n()
 
 const devicesOpen = ref(false)
@@ -255,25 +255,7 @@ async function selectDevice(deviceId: string) {
           </button>
         </div>
 
-        <div class="w-full flex items-center gap-2.5">
-          <span class="text-[11px] text-muted-foreground tabular-nums w-9 text-right">
-            {{ formatDuration(displayMs) }}
-          </span>
-
-          <Slider
-            :model-value="[displayMs]"
-            :max="Math.max(playerStore.state.durationMs, 1)"
-            :step="1000"
-            :disabled="!playerStore.currentTrack"
-            class="flex-1 cursor-pointer [&_[data-slot=slider-track]]:h-1 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-thumb]]:opacity-0 hover:[&_[data-slot=slider-thumb]]:opacity-100 focus-within:[&_[data-slot=slider-thumb]]:opacity-100 [&_[data-slot=slider-range]]:bg-foreground hover:[&_[data-slot=slider-range]]:bg-primary"
-            @update:model-value="onDrag"
-            @value-commit="onCommit"
-          />
-
-          <span class="text-[11px] text-muted-foreground tabular-nums w-9 text-left">
-            {{ formatDuration(playerStore.state.durationMs) }}
-          </span>
-        </div>
+        <PlaybackProgress />
       </div>
 
       <div class="w-[30%] min-w-[200px] flex items-center justify-end gap-1.5">
