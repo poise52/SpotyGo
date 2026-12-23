@@ -10,7 +10,7 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@lucide/vue": "^1.95.0",
+    "@lucide/vue": "^1.96.0",
     "@pinia/nuxt": "1.0.4",
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.1.0",

@@ -7,6 +7,9 @@ export {
     AuthStatus,
     PlaybackStatus,
     PlayerState,
+    Playlist,
     RepeatMode,
-    Track
+    SearchResult,
+    Track,
+    TrackPage
 } from "./models.js";

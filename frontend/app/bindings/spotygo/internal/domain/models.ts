@@ -165,6 +165,42 @@ export class PlayerState {
     }
 }
 
+export class Playlist {
+    "id": string;
+    "uri": string;
+    "name": string;
+    "description"?: string;
+    "imageUrl"?: string;
+    "owner"?: string;
+    "trackCount": number;
+
+    /** Creates a new Playlist instance. */
+    constructor($$source: Partial<Playlist> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("uri" in $$source)) {
+            this["uri"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("trackCount" in $$source)) {
+            this["trackCount"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Playlist instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Playlist {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Playlist($$parsedSource as Partial<Playlist>);
+    }
+}
+
 export enum RepeatMode {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -175,6 +211,47 @@ export enum RepeatMode {
     RepeatContext = "context",
     RepeatTrack = "track",
 };
+
+export class SearchResult {
+    "tracks": Track[];
+    "albums": Album[];
+    "artists": Artist[];
+
+    /** Creates a new SearchResult instance. */
+    constructor($$source: Partial<SearchResult> = {}) {
+        if (!("tracks" in $$source)) {
+            this["tracks"] = [];
+        }
+        if (!("albums" in $$source)) {
+            this["albums"] = [];
+        }
+        if (!("artists" in $$source)) {
+            this["artists"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SearchResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SearchResult {
+        const $$createField0_0 = $$createType4;
+        const $$createField1_0 = $$createType6;
+        const $$createField2_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tracks" in $$parsedSource) {
+            $$parsedSource["tracks"] = $$createField0_0($$parsedSource["tracks"]);
+        }
+        if ("albums" in $$parsedSource) {
+            $$parsedSource["albums"] = $$createField1_0($$parsedSource["albums"]);
+        }
+        if ("artists" in $$parsedSource) {
+            $$parsedSource["artists"] = $$createField2_0($$parsedSource["artists"]);
+        }
+        return new SearchResult($$parsedSource as Partial<SearchResult>);
+    }
+}
 
 export class Track {
     "id": string;
@@ -217,7 +294,7 @@ export class Track {
      */
     static createFrom($$source: any = {}): Track {
         const $$createField3_0 = $$createType1;
-        const $$createField4_0 = $$createType4;
+        const $$createField4_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("artists" in $$parsedSource) {
             $$parsedSource["artists"] = $$createField3_0($$parsedSource["artists"]);
@@ -229,9 +306,48 @@ export class Track {
     }
 }
 
+export class TrackPage {
+    "items": Track[];
+    "total": number;
+    "offset": number;
+    "limit": number;
+
+    /** Creates a new TrackPage instance. */
+    constructor($$source: Partial<TrackPage> = {}) {
+        if (!("items" in $$source)) {
+            this["items"] = [];
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("offset" in $$source)) {
+            this["offset"] = 0;
+        }
+        if (!("limit" in $$source)) {
+            this["limit"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TrackPage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TrackPage {
+        const $$createField0_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("items" in $$parsedSource) {
+            $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
+        }
+        return new TrackPage($$parsedSource as Partial<TrackPage>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = Artist.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = Track.createFrom;
 const $$createType3 = $Create.Nullable($$createType2);
-const $$createType4 = Album.createFrom;
+const $$createType4 = $Create.Array($$createType2);
+const $$createType5 = Album.createFrom;
+const $$createType6 = $Create.Array($$createType5);

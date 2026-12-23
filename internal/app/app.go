@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 
+	"spotygo/internal/api"
 	"spotygo/internal/domain"
 	"spotygo/internal/service"
 	"spotygo/internal/soloist"
@@ -47,6 +48,9 @@ func Run(embeddedAssets fs.FS) error {
 		playerEngine = soloistEngine
 	}
 
+	libraryClient := api.NewClient(metaEngine)
+	libraryService := service.NewLibraryService(libraryClient)
+
 	systemService := service.NewSystemService(AppName, AppVersion)
 	authService := service.NewAuthService(metaEngine)
 	playerService := service.NewPlayerService(playerEngine)
@@ -60,6 +64,7 @@ func Run(embeddedAssets fs.FS) error {
 			application.NewService(systemService),
 			application.NewService(authService),
 			application.NewService(playerService),
+			application.NewService(libraryService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(distFS),
