@@ -16,7 +16,8 @@ import (
 
 const (
 	commandTimeout   = 15 * time.Second
-	coverTimeout     = 10 * time.Second
+	coverTimeout     = 5 * time.Second
+	coverAttempts    = 3
 	coverLimit       = 4 << 20
 	positionAccuracy = time.Second
 )
@@ -112,19 +113,31 @@ func (s *Session) presentLocked() {
 }
 
 func (s *Session) loadCover(url string) {
+	var err error
+	for range coverAttempts {
+		var cover []byte
+		cover, err = s.fetchInTime(url)
+
+		s.mu.Lock()
+		if s.coverURL != url {
+			s.mu.Unlock()
+			return
+		}
+		if err == nil {
+			s.cover = cover
+			s.presentLocked()
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+	}
+	s.log.Warn("load now playing cover failed", "error", err)
+}
+
+func (s *Session) fetchInTime(url string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), coverTimeout)
 	defer cancel()
-	cover, err := s.fetch(ctx, url)
-	if err != nil {
-		s.log.Warn("load now playing cover failed", "error", err)
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.coverURL == url {
-		s.cover = cover
-		s.presentLocked()
-	}
+	return s.fetch(ctx, url)
 }
 
 func (s *Session) toggleUnless(playing bool) {

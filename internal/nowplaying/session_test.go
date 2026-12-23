@@ -166,3 +166,20 @@ func TestSessionStaysQuietWithoutSystemSupport(t *testing.T) {
 	session.Publish(playing("one", 0))
 	expectSilence(t, display.shown)
 }
+
+func TestSessionRetriesCover(t *testing.T) {
+	session, display, _ := newTestSession(nil)
+	attempts := 0
+	session.fetch = func(context.Context, string) ([]byte, error) {
+		if attempts++; attempts < coverAttempts {
+			return nil, context.DeadlineExceeded
+		}
+		return []byte("late cover"), nil
+	}
+	session.Publish(playing("one", 0))
+	session.Start()
+	receive(t, display.shown)
+	if shown := receive(t, display.shown); shown.cover != "late cover" {
+		t.Fatalf("cover was not retried: %+v", shown)
+	}
+}
