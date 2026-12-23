@@ -29,10 +29,6 @@ export function RestoreSession(): $CancellablePromise<domain$0.AuthStatus> {
     });
 }
 
-export function SetURLOpener(fn: any): $CancellablePromise<void> {
-    return $Call.ByID(2665230383, fn);
-}
-
 export function StartDeviceAuth(): $CancellablePromise<void> {
     return $Call.ByID(3877213859);
 }

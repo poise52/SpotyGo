@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"os"
 
+	"spotygo/internal/domain"
 	"spotygo/internal/service"
+	"spotygo/internal/soloist"
 	"spotygo/internal/spotify"
 	"spotygo/internal/storage"
 
@@ -35,11 +37,19 @@ func Run(embeddedAssets fs.FS) error {
 	}
 
 	bus := newWailsEventBus()
-	engine := spotify.NewEngine(logger, store, bus, AppName)
+	metaEngine := spotify.NewMetadataEngine(logger, store, bus, "SpotyGo-Meta")
+
+	var playerEngine domain.PlayerEngine = metaEngine
+	soloistEngine := soloist.NewEngine(logger, bus, AppName)
+	if err := soloistEngine.Start(context.Background()); err != nil {
+		logger.Warn("soloist unavailable, falling back to go-librespot audio", "error", err)
+	} else {
+		playerEngine = soloistEngine
+	}
 
 	systemService := service.NewSystemService(AppName, AppVersion)
-	authService := service.NewAuthService(engine)
-	playerService := service.NewPlayerService(engine)
+	authService := service.NewAuthService(metaEngine)
+	playerService := service.NewPlayerService(playerEngine)
 
 	wailsApp := application.New(application.Options{
 		Name:        AppName,
@@ -58,8 +68,11 @@ func Run(embeddedAssets fs.FS) error {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 		OnShutdown: func() {
-			if err := engine.Close(); err != nil {
-				logger.Warn("engine shutdown error", "error", err)
+			if err := soloistEngine.Close(); err != nil {
+				logger.Warn("soloist shutdown error", "error", err)
+			}
+			if err := metaEngine.Close(); err != nil {
+				logger.Warn("metadata engine shutdown error", "error", err)
 			}
 		},
 	})
@@ -68,7 +81,7 @@ func Run(embeddedAssets fs.FS) error {
 	authService.SetURLOpener(wailsApp.Browser.OpenURL)
 
 	go func() {
-		if _, err := engine.RestoreSession(context.Background()); err != nil {
+		if _, err := metaEngine.RestoreSession(context.Background()); err != nil {
 			logger.Warn("restore session failed", "error", err)
 		}
 	}()

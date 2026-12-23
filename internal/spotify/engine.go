@@ -16,10 +16,11 @@ import (
 )
 
 type Engine struct {
-	log        *slog.Logger
-	store      *storage.StateStore
-	bus        domain.EventBus
-	deviceName string
+	log          *slog.Logger
+	store        *storage.StateStore
+	bus          domain.EventBus
+	deviceName   string
+	metadataOnly bool
 
 	mu        sync.Mutex
 	bridge    *bridgeServer
@@ -29,6 +30,12 @@ type Engine struct {
 }
 
 var _ domain.PlayerEngine = (*Engine)(nil)
+
+func NewMetadataEngine(log *slog.Logger, store *storage.StateStore, bus domain.EventBus, deviceName string) *Engine {
+	e := NewEngine(log, store, bus, deviceName)
+	e.metadataOnly = true
+	return e
+}
 
 func NewEngine(log *slog.Logger, store *storage.StateStore, bus domain.EventBus, deviceName string) *Engine {
 	return &Engine{
@@ -44,7 +51,11 @@ func (e *Engine) RestoreSession(ctx context.Context) (domain.AuthStatus, error) 
 		return domain.AuthStatus{Authenticated: false}, nil
 	}
 
-	if err := e.startDaemon("zeroconf"); err != nil {
+	credType := "zeroconf"
+	if e.metadataOnly {
+		credType = "device_auth"
+	}
+	if err := e.startDaemon(credType); err != nil {
 		return domain.AuthStatus{}, err
 	}
 	return e.AuthStatus(), nil
@@ -71,12 +82,14 @@ func (e *Engine) Logout(ctx context.Context) error {
 	if e.bus != nil {
 		e.bus.Emit(domain.EventAuthCode, nil)
 		e.bus.Emit(domain.EventAuthChanged, domain.AuthStatus{Authenticated: false})
-		e.bus.Emit(domain.EventPlayerState, domain.PlayerState{
-			Status:     domain.StatusStopped,
-			Volume:     80,
-			Repeat:     domain.RepeatOff,
-			DeviceName: e.deviceName,
-		})
+		if !e.metadataOnly {
+			e.bus.Emit(domain.EventPlayerState, domain.PlayerState{
+				Status:     domain.StatusStopped,
+				Volume:     80,
+				Repeat:     domain.RepeatOff,
+				DeviceName: e.deviceName,
+			})
+		}
 	}
 	return nil
 }
@@ -88,10 +101,12 @@ func (e *Engine) startDaemon(credType string) error {
 	defer e.mu.Unlock()
 
 	logger := newSlogAdapter(e.log.With("component", "librespot"))
-	bridge := newBridgeServer(e.log, e.bus, e.deviceName)
+	bridge := newBridgeServer(e.log, e.bus, e.deviceName, !e.metadataOnly)
 
 	var mediaPlayer mpris.Server
-	if np, err := mpris.NewServer(logger); err == nil {
+	if e.metadataOnly {
+		mediaPlayer = mpris.DummyServer{}
+	} else if np, err := mpris.NewServer(logger); err == nil {
 		mediaPlayer = np
 	} else {
 		e.log.Warn("macOS Now Playing unavailable, falling back to dummy", "error", err)

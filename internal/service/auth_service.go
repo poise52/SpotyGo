@@ -15,6 +15,7 @@ func NewAuthService(engine domain.PlayerEngine) *AuthService {
 	return &AuthService{engine: engine}
 }
 
+//wails:ignore
 func (s *AuthService) SetURLOpener(fn func(string) error) {
 	s.openURL = fn
 }

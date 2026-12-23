@@ -3,6 +3,7 @@ module spotygo
 go 1.27.4
 
 require (
+	github.com/coder/websocket v1.8.14
 	github.com/devgianlu/go-librespot v0.10.8
 	github.com/wailsapp/wails/v3 v3.1.0
 )
@@ -11,7 +12,6 @@ require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/cenkalti/backoff v2.2.1+incompatible // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
-	github.com/coder/websocket v1.8.14 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/devgianlu/shannon v0.0.0-20230613115856-82ec90b7fa7e // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect

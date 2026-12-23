@@ -14,8 +14,9 @@ import (
 )
 
 type bridgeServer struct {
-	log *slog.Logger
-	bus domain.EventBus
+	log             *slog.Logger
+	bus             domain.EventBus
+	emitPlayerState bool
 
 	requests  chan daemon.ApiRequest
 	closeOnce sync.Once
@@ -29,12 +30,13 @@ type bridgeServer struct {
 
 var _ daemon.ApiServer = (*bridgeServer)(nil)
 
-func newBridgeServer(log *slog.Logger, bus domain.EventBus, deviceName string) *bridgeServer {
+func newBridgeServer(log *slog.Logger, bus domain.EventBus, deviceName string, emitPlayerState bool) *bridgeServer {
 	return &bridgeServer{
-		log:      log,
-		bus:      bus,
-		requests: make(chan daemon.ApiRequest, 16),
-		closed:   make(chan struct{}),
+		log:             log,
+		bus:             bus,
+		emitPlayerState: emitPlayerState,
+		requests:        make(chan daemon.ApiRequest, 16),
+		closed:          make(chan struct{}),
 		state: domain.PlayerState{
 			Status:     domain.StatusStopped,
 			Volume:     80,
@@ -259,7 +261,9 @@ func (b *bridgeServer) syncStatus() {
 	if b.bus != nil {
 		b.bus.Emit(domain.EventAuthCode, nil)
 		b.bus.Emit(domain.EventAuthChanged, authSnap)
-		b.bus.Emit(domain.EventPlayerState, stateSnap)
+		if b.emitPlayerState {
+			b.bus.Emit(domain.EventPlayerState, stateSnap)
+		}
 	}
 }
 
@@ -290,7 +294,7 @@ func (b *bridgeServer) currentInterpolatedPositionLocked(now int64) int64 {
 }
 
 func (b *bridgeServer) emitState(state domain.PlayerState) {
-	if b.bus != nil {
+	if b.bus != nil && b.emitPlayerState {
 		b.bus.Emit(domain.EventPlayerState, state)
 	}
 }
