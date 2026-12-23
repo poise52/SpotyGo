@@ -5,27 +5,21 @@ package soloist
 import (
 	"context"
 	"os/exec"
-	"strings"
+
+	"spotygo/internal/domain"
 )
 
-func listAudioDevices(ctx context.Context) []string {
-	out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_SoundDevice | Select-Object -ExpandProperty Name").Output()
-	if err != nil {
-		return []string{}
-	}
+const listEndpointsScript = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ` +
+	`ConvertTo-Json -Compress -InputObject @(Get-PnpDevice -Class AudioEndpoint -Status OK | Select-Object InstanceId, FriendlyName)`
 
-	seen := make(map[string]struct{})
-	devices := make([]string, 0)
-	for _, line := range strings.Split(string(out), "\n") {
-		name := strings.TrimSpace(line)
-		if name == "" {
-			continue
-		}
-		if _, exists := seen[name]; exists {
-			continue
-		}
-		seen[name] = struct{}{}
-		devices = append(devices, name)
+func listAudioDevices(ctx context.Context) []domain.AudioDevice {
+	out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", listEndpointsScript).Output()
+	if err != nil {
+		return []domain.AudioDevice{}
+	}
+	devices, err := parseWindowsEndpoints(out)
+	if err != nil {
+		return []domain.AudioDevice{}
 	}
 	return devices
 }

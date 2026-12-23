@@ -57,6 +57,13 @@ export const useSettingsStore = defineStore('settings', () => {
     () => `http://127.0.0.1:${settings.value.oauthRedirectPort || 8888}/callback`,
   )
 
+  const audioDeviceId = computed(() => {
+    const saved = settings.value.audioDevice
+    const devices = soloistInfo.value.audioDevices ?? []
+    if (!saved || devices.some((device) => device.id === saved)) return saved
+    return devices.find((device) => device.name === saved)?.id ?? saved
+  })
+
   async function loadPlatform() {
     if (platformLoaded.value) return
     try {
@@ -137,6 +144,7 @@ export const useSettingsStore = defineStore('settings', () => {
     isMac,
     isWindows,
     redirectUri,
+    audioDeviceId,
     loading,
     saving,
     loadPlatform,

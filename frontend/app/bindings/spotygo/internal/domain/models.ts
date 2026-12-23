@@ -124,6 +124,31 @@ export class Artist {
     }
 }
 
+export class AudioDevice {
+    "id": string;
+    "name": string;
+
+    /** Creates a new AudioDevice instance. */
+    constructor($$source: Partial<AudioDevice> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AudioDevice instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AudioDevice {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AudioDevice($$parsedSource as Partial<AudioDevice>);
+    }
+}
+
 export class AuthStatus {
     "authenticated": boolean;
     "username"?: string;
@@ -452,7 +477,7 @@ export class SoloistInfo {
     "path": string;
     "version": string;
     "expiresInDays": number;
-    "audioDevices": string[];
+    "audioDevices": AudioDevice[];
 
     /** Creates a new SoloistInfo instance. */
     constructor($$source: Partial<SoloistInfo> = {}) {
@@ -479,7 +504,7 @@ export class SoloistInfo {
      * Creates a new SoloistInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SoloistInfo {
-        const $$createField4_0 = $$createType11;
+        const $$createField4_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("audioDevices" in $$parsedSource) {
             $$parsedSource["audioDevices"] = $$createField4_0($$parsedSource["audioDevices"]);
@@ -592,4 +617,5 @@ const $$createType7 = Album.createFrom;
 const $$createType8 = $Create.Array($$createType7);
 const $$createType9 = Playlist.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $Create.Array($Create.Any);
+const $$createType11 = AudioDevice.createFrom;
+const $$createType12 = $Create.Array($$createType11);

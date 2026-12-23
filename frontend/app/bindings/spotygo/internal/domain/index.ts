@@ -5,6 +5,7 @@ export {
     Album,
     AppSettings,
     Artist,
+    AudioDevice,
     AuthStatus,
     ConnectDevice,
     JamInfo,

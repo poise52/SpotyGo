@@ -161,12 +161,17 @@ type AppSettings struct {
 	OAuthRedirectPort   int    `json:"oauthRedirectPort"`
 }
 
+type AudioDevice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type SoloistInfo struct {
-	Found         bool     `json:"found"`
-	Path          string   `json:"path"`
-	Version       string   `json:"version"`
-	ExpiresInDays int      `json:"expiresInDays"`
-	AudioDevices  []string `json:"audioDevices"`
+	Found         bool          `json:"found"`
+	Path          string        `json:"path"`
+	Version       string        `json:"version"`
+	ExpiresInDays int           `json:"expiresInDays"`
+	AudioDevices  []AudioDevice `json:"audioDevices"`
 }
 
 func DefaultAppSettings() AppSettings {

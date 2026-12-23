@@ -81,7 +81,7 @@ function syncDraftFromStore() {
   draft.language = s.language || 'auto'
   draft.spotifyClientId = s.spotifyClientId || ''
   draft.oauthRedirectPort = s.oauthRedirectPort || 8888
-  draft.audioDevice = s.audioDevice || ''
+  draft.audioDevice = settingsStore.audioDeviceId
   draft.exclusiveAudio = Boolean(s.exclusiveAudio)
   draft.volumeNormalization = s.volumeNormalization || 'auto'
   draft.initialVolume = typeof s.initialVolume === 'number' ? s.initialVolume : 50
@@ -104,8 +104,8 @@ onUnmounted(() => {
 
 const availableAudioDevices = computed(() => {
   const list = [...(settingsStore.soloistInfo.audioDevices ?? [])]
-  if (draft.audioDevice && !list.includes(draft.audioDevice)) {
-    list.unshift(draft.audioDevice)
+  if (draft.audioDevice && !list.some((device) => device.id === draft.audioDevice)) {
+    list.unshift({ id: draft.audioDevice, name: draft.audioDevice })
   }
   return list
 })
@@ -311,10 +311,10 @@ async function handleSave() {
             </option>
             <option
               v-for="device in availableAudioDevices"
-              :key="device"
-              :value="device"
+              :key="device.id"
+              :value="device.id"
             >
-              {{ device }}
+              {{ device.name }}
             </option>
           </select>
         </div>

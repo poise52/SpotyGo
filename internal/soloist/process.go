@@ -141,6 +141,23 @@ func (e *Engine) supervise(ctx context.Context, proc *process) {
 	}
 }
 
+func (e *Engine) outputDevice(ctx context.Context, saved string) string {
+	if saved == "" {
+		return ""
+	}
+	listCtx, cancel := context.WithTimeout(ctx, audioListTimeout)
+	defer cancel()
+	devices := listAudioDevices(listCtx)
+	if len(devices) == 0 {
+		return saved
+	}
+	id, ok := resolveAudioDevice(saved, devices)
+	if !ok {
+		e.log.Warn("saved audio device is unavailable, using system default", "device", saved)
+	}
+	return id
+}
+
 func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	e.mu.RLock()
 	settings := e.settings
@@ -150,6 +167,7 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	if err != nil {
 		return nil, err
 	}
+	settings.AudioDevice = e.outputDevice(dialCtx, settings.AudioDevice)
 	port, err := findFreePort()
 	if err != nil {
 		return nil, fmt.Errorf("pick free loopback port: %w", err)

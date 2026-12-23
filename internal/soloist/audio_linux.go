@@ -6,52 +6,26 @@ import (
 	"context"
 	"os/exec"
 	"strings"
+
+	"spotygo/internal/domain"
 )
 
-func listAudioDevices(ctx context.Context) []string {
-	if out, err := exec.CommandContext(ctx, "pactl", "list", "short", "sinks").Output(); err == nil {
-		seen := make(map[string]struct{})
-		devices := make([]string, 0)
-		for _, line := range strings.Split(string(out), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-			name := strings.TrimSpace(fields[1])
-			if name == "" {
-				continue
-			}
-			if _, exists := seen[name]; exists {
-				continue
-			}
-			seen[name] = struct{}{}
-			devices = append(devices, name)
-		}
-		if len(devices) > 0 {
+func listAudioDevices(ctx context.Context) []domain.AudioDevice {
+	if out, err := exec.CommandContext(ctx, "pactl", "--format=json", "list", "sinks").Output(); err == nil {
+		if devices, err := parsePipeWireSinks(out); err == nil {
 			return devices
 		}
 	}
 
-	out, err := exec.CommandContext(ctx, "aplay", "-L").Output()
+	devices := []domain.AudioDevice{}
+	out, err := exec.CommandContext(ctx, "pactl", "list", "short", "sinks").Output()
 	if err != nil {
-		return []string{}
+		return devices
 	}
-
-	seen := make(map[string]struct{})
-	devices := make([]string, 0)
-	for _, line := range strings.Split(string(out), "\n") {
-		if line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
-			continue
+	for line := range strings.Lines(string(out)) {
+		if fields := strings.Fields(line); len(fields) >= 2 {
+			devices = appendAudioDevice(devices, fields[1], "")
 		}
-		name := strings.TrimSpace(line)
-		if name == "" || name == "null" {
-			continue
-		}
-		if _, exists := seen[name]; exists {
-			continue
-		}
-		seen[name] = struct{}{}
-		devices = append(devices, name)
 	}
 	return devices
 }

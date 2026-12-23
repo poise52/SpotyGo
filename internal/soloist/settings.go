@@ -25,7 +25,7 @@ func (e *Engine) Info() domain.SoloistInfo {
 	customPath := e.settings.SoloistPath
 	e.mu.RUnlock()
 
-	deviceCtx, deviceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	deviceCtx, deviceCancel := context.WithTimeout(context.Background(), audioListTimeout)
 	devices := listAudioDevices(deviceCtx)
 	deviceCancel()
 
