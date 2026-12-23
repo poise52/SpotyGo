@@ -47,7 +47,7 @@ function openArtistTarget(artist: Artist | null) {
 </script>
 
 <template>
-  <aside class="w-[296px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
+  <aside class="w-[248px] lg:w-[296px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
     <div class="h-11 px-3 flex items-center justify-between gap-2 shrink-0 border-b border-border/60">
       <button
         v-if="currentTrack?.album?.uri && currentTrack.album.name"

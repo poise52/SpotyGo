@@ -128,12 +128,12 @@ function isLiked(uri: string): boolean {
 
           <div
             v-if="libraryStore.loadingLibrary && libraryStore.playlists.length === 0 && libraryStore.albums.length === 0"
-            class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+            class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2.5"
           >
             <Skeleton v-for="idx in 8" :key="idx" class="h-14 rounded-md" />
           </div>
 
-          <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div v-else class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2.5">
             <div
               v-for="tile in quickTiles"
               :key="tile.key"

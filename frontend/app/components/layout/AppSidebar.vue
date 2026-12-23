@@ -56,7 +56,7 @@ const emptyLabel = computed(() => {
 </script>
 
 <template>
-  <aside class="w-[264px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
+  <aside class="w-[212px] lg:w-[264px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
     <div class="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 text-muted-foreground">
         <ListMusic class="size-4 shrink-0" />

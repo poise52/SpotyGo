@@ -252,11 +252,11 @@ function isLiked(uri: string): boolean {
         </button>
       </div>
 
-      <div class="px-4 pb-6">
-        <div class="sticky top-0 z-10 bg-card grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 py-2 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
+      <div class="@container px-4 pb-6">
+        <div class="sticky top-0 z-10 bg-card grid grid-cols-[40px_minmax(0,1fr)_124px] @xl:grid-cols-[40px_minmax(0,1fr)_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 py-2 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
           <span class="text-right">#</span>
           <span>{{ t('tracklist.columnTitle') }}</span>
-          <span>{{ t('tracklist.columnAlbum') }}</span>
+          <span class="hidden @xl:block">{{ t('tracklist.columnAlbum') }}</span>
           <span class="flex justify-end pr-1">
             <Clock class="size-4" />
           </span>
@@ -266,7 +266,7 @@ function isLiked(uri: string): boolean {
           <div
             v-for="idx in 10"
             :key="idx"
-            class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 h-14"
+            class="grid grid-cols-[40px_minmax(0,1fr)_124px] @xl:grid-cols-[40px_minmax(0,1fr)_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 h-14"
           >
             <Skeleton class="h-4 w-5 justify-self-end" />
             <div class="flex items-center gap-3 min-w-0">
@@ -276,7 +276,7 @@ function isLiked(uri: string): boolean {
                 <Skeleton class="h-3 w-1/4" />
               </div>
             </div>
-            <Skeleton class="h-3.5 w-3/5" />
+            <Skeleton class="hidden @xl:block h-3.5 w-3/5" />
             <Skeleton class="h-3.5 w-10 justify-self-end" />
           </div>
         </template>
@@ -304,7 +304,7 @@ function isLiked(uri: string): boolean {
             :can-remove-from-playlist="canEditActivePlaylist"
           >
             <div
-              class="grid grid-cols-[40px_1fr_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
+              class="grid grid-cols-[40px_minmax(0,1fr)_124px] @xl:grid-cols-[40px_minmax(0,1fr)_minmax(120px,0.55fr)_124px] gap-3 items-center px-3 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
               :style="{
                 position: 'absolute',
                 top: 0,
@@ -391,7 +391,7 @@ function isLiked(uri: string): boolean {
                 </div>
               </div>
 
-              <div class="min-w-0">
+              <div class="hidden @xl:block min-w-0">
                 <button
                   v-if="row.track.album?.uri && row.track.album?.name"
                   type="button"

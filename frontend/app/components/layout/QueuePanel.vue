@@ -102,15 +102,15 @@ function onJamControlChange(next: boolean) {
 </script>
 
 <template>
-  <aside class="w-[296px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
-    <div class="px-3 flex items-center justify-between gap-2 shrink-0 border-b border-border/60 h-11">
+  <aside class="w-[248px] lg:w-[296px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
+    <div class="px-2 lg:px-3 flex items-center justify-between gap-1 shrink-0 border-b border-border/60 h-11">
       <div class="flex items-center gap-1 min-w-0 h-full" role="tablist" :aria-label="t('queue.panelAria')">
         <button
           type="button"
           role="tab"
           :aria-selected="activeTab === 'queue'"
           :class="[
-            'h-full px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap',
+            'h-full px-1.5 lg:px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap',
             activeTab === 'queue'
               ? 'border-primary text-foreground'
               : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -125,7 +125,7 @@ function onJamControlChange(next: boolean) {
           role="tab"
           :aria-selected="activeTab === 'recent'"
           :class="[
-            'h-full px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap',
+            'h-full px-1.5 lg:px-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap',
             activeTab === 'recent'
               ? 'border-primary text-foreground'
               : 'border-transparent text-muted-foreground hover:text-foreground',
