@@ -30,6 +30,8 @@ dev:
   use_git_ignore: true
 darwin:
   minimum_version: "12.0"
+  signing:
+    identity: "-"
 targets:
   darwin/arm64:
     tags: [purego]
@@ -51,6 +53,7 @@ profiles:
     targets:
       darwin/arm64:
         formats: [dmg]
+        sign: true
   release-windows:
     targets:
       windows/amd64:

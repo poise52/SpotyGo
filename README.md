@@ -97,7 +97,7 @@ WAILS_EXP_USE_WAKE=1 wails3 config check
 WAILS_EXP_USE_WAKE=1 wails3 build --profile release-macos
 ```
 
-Available profiles: `release-macos` (`bin/SpotyGo.dmg`), `release-windows` (`nsis`), and `release-linux` (`appimage`).
+Available profiles: `release-macos` (`bin/SpotyGo.signed.dmg`), `release-windows` (`nsis`), and `release-linux` (`appimage`).
 
 For development with hot reload:
 

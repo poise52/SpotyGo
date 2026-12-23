@@ -97,7 +97,7 @@ WAILS_EXP_USE_WAKE=1 wails3 config check
 WAILS_EXP_USE_WAKE=1 wails3 build --profile release-macos
 ```
 
-Доступные профили: `release-macos` (`bin/SpotyGo.dmg`), `release-windows` (`nsis`) и `release-linux` (`appimage`).
+Доступные профили: `release-macos` (`bin/SpotyGo.signed.dmg`), `release-windows` (`nsis`) и `release-linux` (`appimage`).
 
 Запуск в dev-режиме с hot reload:
 

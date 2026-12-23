@@ -88,7 +88,11 @@ jobs:
         shell: bash
         env:
           WAILS_EXP_USE_WAKE: "1"
-        run: wails3 build --profile release-macos
+        run: |
+          wails3 build --profile release-macos
+          mkdir -p "$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" bin/SpotyGo.signed.dmg
+          codesign --verify --deep --strict "$RUNNER_TEMP/dmg/SpotyGo.app"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -96,7 +100,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: |
             ${{ matrix.binary }}
-            bin/SpotyGo.dmg
+            bin/SpotyGo.signed.dmg
           if-no-files-found: error
 
   release:
@@ -114,7 +118,7 @@ jobs:
       - name: Collect release files
         run: |
           mkdir release
-          mv dist-artifacts/SpotyGo-macos-arm64/SpotyGo.dmg release/SpotyGo-macos-arm64.dmg
+          mv dist-artifacts/SpotyGo-macos-arm64/SpotyGo.signed.dmg release/SpotyGo-macos-arm64.dmg
           mv dist-artifacts/SpotyGo-windows-amd64/SpotyGo.exe release/SpotyGo-windows-amd64.exe
           chmod +x dist-artifacts/SpotyGo-linux-amd64/SpotyGo
           tar -czf release/SpotyGo-linux-amd64.tar.gz -C dist-artifacts/SpotyGo-linux-amd64 SpotyGo
