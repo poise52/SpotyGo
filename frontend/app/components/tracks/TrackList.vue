@@ -231,7 +231,7 @@ function isLiked(uri: string): boolean {
           type="button"
           :disabled="tracks.length === 0 && !isCurrentContextActive && !activePlaylistUri"
           :aria-label="t('common.play')"
-          class="size-[52px] rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-[1.03] active:scale-95 transition-transform duration-150 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+          class="size-[52px] rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-[1.03] active:scale-95 transition-transform duration-150 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
           @click="playHeaderAction"
         >
           <Pause v-if="isCurrentContextPlaying" class="size-6 fill-current" />
@@ -241,8 +241,9 @@ function isLiked(uri: string): boolean {
         <button
           type="button"
           :aria-label="t('common.shuffle')"
+          :disabled="!playerStore.state.canShuffle"
           :class="[
-            'size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+            'size-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none',
             playerStore.state.shuffle
               ? 'text-primary bg-primary/10'
               : 'text-muted-foreground hover:text-foreground hover:bg-accent',

@@ -101,6 +101,7 @@ func (e *Engine) onPlaybackState(ctx context.Context, msg wsPlaybackState) {
 	applyContext(&e.state, msg.Context)
 	applyPosition(&e.state, msg.Position)
 	applyOptions(&e.state, msg.Options)
+	applyActions(&e.state, msg.AvailableActions)
 	e.state.Volume = msg.Volume
 	e.isActive = msg.IsActive
 	needsQueue := !idle && len(e.state.Queue) == 0
@@ -221,4 +222,9 @@ func applyPosition(state *domain.PlayerState, position wsPosition) {
 func applyOptions(state *domain.PlayerState, options wsOptions) {
 	state.Shuffle = options.Shuffle
 	state.Repeat = mapRepeat(options.Repeat)
+}
+
+func applyActions(state *domain.PlayerState, actions wsActions) {
+	_, state.CanShuffle = actions["shuffle"]
+	_, state.CanRepeat = actions["set_repeat"]
 }

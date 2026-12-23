@@ -191,8 +191,9 @@ async function selectDevice(deviceId: string) {
             type="button"
             :aria-label="t('player.shuffle')"
             :title="t('player.shuffle')"
+            :disabled="!playerStore.state.canShuffle"
             :class="[
-              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none',
               playerStore.state.shuffle
                 ? 'text-primary'
                 : 'text-muted-foreground hover:text-foreground',
@@ -238,8 +239,9 @@ async function selectDevice(deviceId: string) {
           <button
             type="button"
             :aria-label="t('player.repeat')"
+            :disabled="!playerStore.state.canRepeat"
             :class="[
-              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none',
               playerStore.state.repeat !== RepeatMode.RepeatOff
                 ? 'text-primary'
                 : 'text-muted-foreground hover:text-foreground',

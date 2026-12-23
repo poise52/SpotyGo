@@ -256,6 +256,10 @@ func (p *Player) composeLocked() domain.PlayerState {
 		}
 	}
 	view.Queue = append(upcoming, rest[:min(len(rest), upcomingLimit)]...)
+
+	ownTrack := p.list != nil && view.Track != nil && view.Track.URI == p.list.current().URI
+	view.CanShuffle = p.station == nil && (ownTrack || p.raw.CanShuffle)
+	view.CanRepeat = view.Repeat != domain.RepeatOff || p.station == nil && (ownTrack || p.raw.CanRepeat)
 	return view
 }
 

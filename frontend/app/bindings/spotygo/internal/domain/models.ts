@@ -313,6 +313,8 @@ export class PlayerState {
     "volume": number;
     "shuffle": boolean;
     "repeat": RepeatMode;
+    "canShuffle": boolean;
+    "canRepeat": boolean;
     "deviceName": string;
 
     /** Creates a new PlayerState instance. */
@@ -343,6 +345,12 @@ export class PlayerState {
         }
         if (!("repeat" in $$source)) {
             this["repeat"] = RepeatMode.$zero;
+        }
+        if (!("canShuffle" in $$source)) {
+            this["canShuffle"] = false;
+        }
+        if (!("canRepeat" in $$source)) {
+            this["canRepeat"] = false;
         }
         if (!("deviceName" in $$source)) {
             this["deviceName"] = "";

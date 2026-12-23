@@ -236,3 +236,22 @@ func jamPlays() map[string]func(*Player) error {
 		"radio":   func(p *Player) error { return p.PlayRadio(context.Background(), albumTrack()) },
 	}
 }
+
+func TestModesFollowSpotifyOnceTheListIsOver(t *testing.T) {
+	player, engine, _ := newTestPlayer(t, true)
+	tracks := makeTracks(2)
+	must(t, player.PlayTracks(context.Background(), tracks, tracks[1].URI, "spotify:artist:a"))
+	if state := player.State(); !state.CanShuffle || !state.CanRepeat {
+		t.Fatalf("own list must allow modes: %+v", state)
+	}
+
+	engine.start("spotify:track:recommended")
+	if state := player.State(); state.CanShuffle || state.CanRepeat {
+		t.Fatalf("recommendations must follow spotify: %+v", state)
+	}
+
+	engine.update(false, func() { engine.state.CanShuffle, engine.state.CanRepeat = true, true })
+	if state := player.State(); !state.CanShuffle || !state.CanRepeat {
+		t.Fatalf("spotify permission was ignored: %+v", state)
+	}
+}

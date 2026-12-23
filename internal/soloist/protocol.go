@@ -72,14 +72,17 @@ type wsError struct {
 }
 
 type wsPlaybackState struct {
-	Status   string     `json:"status"`
-	Item     wsItem     `json:"item"`
-	Context  wsContext  `json:"context"`
-	Position wsPosition `json:"position"`
-	Volume   int        `json:"volume"`
-	IsActive bool       `json:"is_active"`
-	Options  wsOptions  `json:"options"`
+	Status           string     `json:"status"`
+	Item             wsItem     `json:"item"`
+	Context          wsContext  `json:"context"`
+	Position         wsPosition `json:"position"`
+	Volume           int        `json:"volume"`
+	IsActive         bool       `json:"is_active"`
+	Options          wsOptions  `json:"options"`
+	AvailableActions wsActions  `json:"available_actions"`
 }
+
+type wsActions map[string]struct{}
 
 type wsContext struct {
 	URI string `json:"uri"`

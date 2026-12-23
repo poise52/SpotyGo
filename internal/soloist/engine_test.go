@@ -434,6 +434,27 @@ func TestEnginePositionAcrossPauseAndTrackChange(t *testing.T) {
 	}
 }
 
+func TestEngineReadsAvailableActions(t *testing.T) {
+	_, bus, _, push := newConnectedTestEngine(t)
+	for name, test := range map[string]struct {
+		actions         map[string]any
+		shuffle, repeat bool
+	}{
+		"single track":    {map[string]any{"skip_next": map[string]any{}, "shuffle": map[string]any{}, "set_repeat": map[string]any{}}, true, true},
+		"recommendations": {map[string]any{"skip_next": map[string]any{}, "seek_forward": map[string]any{"step_ms": 15000}}, false, false},
+		"idle":            {nil, false, false},
+	} {
+		push(map[string]any{
+			"type": "playback_state", "status": "playing", "is_active": true,
+			"item":              map[string]any{"uri": "spotify:track:a"},
+			"available_actions": test.actions,
+		})
+		if st := waitState(t, bus.states); st.CanShuffle != test.shuffle || st.CanRepeat != test.repeat {
+			t.Fatalf("%s: shuffle=%v repeat=%v", name, st.CanShuffle, st.CanRepeat)
+		}
+	}
+}
+
 func TestEngineResetsStateWhenConnectionDrops(t *testing.T) {
 	eng, bus, _, push := newConnectedTestEngine(t)
 	push(map[string]any{

@@ -95,6 +95,8 @@ type PlayerState struct {
 	Volume      int            `json:"volume"`
 	Shuffle     bool           `json:"shuffle"`
 	Repeat      RepeatMode     `json:"repeat"`
+	CanShuffle  bool           `json:"canShuffle"`
+	CanRepeat   bool           `json:"canRepeat"`
 	DeviceName  string         `json:"deviceName"`
 }
 

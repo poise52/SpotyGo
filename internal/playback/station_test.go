@@ -64,3 +64,23 @@ func TestStationEndsWhenAnotherContextStarts(t *testing.T) {
 		t.Fatalf("unexpected context %q", uri)
 	}
 }
+
+func TestStationLocksShuffleAndRepeat(t *testing.T) {
+	player, engine, catalog := newTestPlayer(t, true)
+	catalog.top = makeTracks(3)
+	engine.update(false, func() { engine.state.CanShuffle, engine.state.CanRepeat = true, true })
+	must(t, player.PlayWave(context.Background()))
+	if state := player.State(); state.CanShuffle || state.CanRepeat {
+		t.Fatalf("modes must be locked in the wave: %+v", state)
+	}
+
+	engine.update(false, func() { engine.state.Repeat = domain.RepeatTrack })
+	if state := player.State(); state.CanShuffle || !state.CanRepeat {
+		t.Fatalf("active repeat must stay switchable: %+v", state)
+	}
+
+	must(t, player.PlayTracks(context.Background(), makeTracks(2), "", "spotify:artist:a"))
+	if state := player.State(); !state.CanShuffle || !state.CanRepeat {
+		t.Fatalf("modes stayed locked after the wave: %+v", state)
+	}
+}
