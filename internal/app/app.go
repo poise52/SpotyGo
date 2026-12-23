@@ -131,7 +131,7 @@ func Run(embeddedAssets fs.FS) error {
 		}
 	}()
 
-	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            AppName,
 		Width:            1120,
@@ -145,6 +145,7 @@ func Run(embeddedAssets fs.FS) error {
 			InvisibleTitleBarHeight: 38,
 		},
 	})
+	enableSmoothZoom(window)
 
 	return wailsApp.Run()
 }
