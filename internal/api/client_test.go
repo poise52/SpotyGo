@@ -126,3 +126,31 @@ func TestSetImageSize(t *testing.T) {
 		}
 	}
 }
+
+func TestDoJSONRetriesOnlyReads(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch attempts.Add(1) {
+		case 1:
+			panic(http.ErrAbortHandler)
+		case 2:
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srv.Close()
+	c := newTestClient(srv.URL, "me")
+
+	var out struct {
+		OK bool `json:"ok"`
+	}
+	if err := c.doJSON(t.Context(), http.MethodGet, "/flaky", nil, &out); err != nil || !out.OK || attempts.Load() != 3 {
+		t.Fatalf("read must survive transient failures: attempts=%d ok=%v err=%v", attempts.Load(), out.OK, err)
+	}
+
+	attempts.Store(1)
+	if err := c.doJSON(t.Context(), http.MethodPost, "/flaky", map[string]int{"a": 1}, nil); !isHTTPStatus(err, http.StatusBadGateway) || attempts.Load() != 2 {
+		t.Fatalf("write must not be repeated: attempts=%d err=%v", attempts.Load(), err)
+	}
+}

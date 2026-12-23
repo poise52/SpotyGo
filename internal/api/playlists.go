@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -98,21 +97,16 @@ func (c *Client) playlistPreview(ctx context.Context, id string) (playlistPrevie
 	}
 
 	endpoint := c.previewURL + "?url=" + url.QueryEscape(spotifyPlaylistPage+id)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return playlistPreview{}, err
-	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(ctx, http.MethodGet, endpoint, http.Header{"Accept": {"application/json"}}, nil)
 	if err != nil {
 		return playlistPreview{}, fmt.Errorf("load playlist preview: %w", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return playlistPreview{}, fmt.Errorf("load playlist preview: status %d", resp.StatusCode)
+	if resp.status != http.StatusOK {
+		return playlistPreview{}, fmt.Errorf("load playlist preview: status %d", resp.status)
 	}
 
 	var preview playlistPreview
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&preview); err != nil {
+	if err := json.Unmarshal(resp.body, &preview); err != nil {
 		return playlistPreview{}, fmt.Errorf("decode playlist preview: %w", err)
 	}
 	c.previews.Store(id, preview)

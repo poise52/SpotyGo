@@ -1,12 +1,10 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,7 +70,7 @@ var _ domain.LibraryProvider = (*Client)(nil)
 func NewClient(auth domain.AuthProvider) *Client {
 	return &Client{
 		auth:       auth,
-		httpClient: &http.Client{Timeout: 12 * time.Second},
+		httpClient: newHTTPClient(),
 		baseURL:    spotifyWebAPIBase,
 		previewURL: spotifyOEmbedURL,
 		imageSize:  "medium",
@@ -134,30 +132,18 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 			return err
 		}
 
-		var reader io.Reader
+		header := http.Header{"Authorization": {"Bearer " + token}, "Accept": {"application/json"}}
 		if bodyBytes != nil {
-			reader = bytes.NewReader(bodyBytes)
+			header.Set("Content-Type", "application/json")
 		}
-
-		req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Accept", "application/json")
-		if bodyBytes != nil {
-			req.Header.Set("Content-Type", "application/json")
-		}
-
-		resp, err := c.httpClient.Do(req)
+		resp, err := c.send(ctx, method, endpoint, header, bodyBytes)
 		if err != nil {
 			return fmt.Errorf("spotify api %s %s: %w", method, pathAndQuery, err)
 		}
 
-		if resp.StatusCode == http.StatusTooManyRequests && !throttled {
+		if resp.status == http.StatusTooManyRequests && !throttled {
 			throttled = true
-			retryAfter, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-			_ = resp.Body.Close()
+			retryAfter, _ := strconv.Atoi(resp.header.Get("Retry-After"))
 			if retryAfter <= 0 || retryAfter > 2 {
 				retryAfter = 1
 			}
@@ -169,13 +155,7 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 			}
 		}
 
-		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		_ = resp.Body.Close()
-		if readErr != nil {
-			return readErr
-		}
-
-		if resp.StatusCode == http.StatusUnauthorized {
+		if resp.status == http.StatusUnauthorized {
 			if refreshed {
 				return domain.ErrNotAuthenticated
 			}
@@ -185,21 +165,21 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 			}
 			continue
 		}
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.status < 200 || resp.status >= 300 {
 			var parsed spotifyErrorEnvelope
-			_ = json.Unmarshal(data, &parsed)
+			_ = json.Unmarshal(resp.body, &parsed)
 			return &apiError{
-				Status:  resp.StatusCode,
+				Status:  resp.status,
 				Method:  method,
 				Path:    pathAndQuery,
 				Message: strings.TrimSpace(parsed.Error.Message),
 			}
 		}
 
-		if out == nil || len(data) == 0 || resp.StatusCode == http.StatusNoContent {
+		if out == nil || len(resp.body) == 0 || resp.status == http.StatusNoContent {
 			return nil
 		}
-		if err := json.Unmarshal(data, out); err != nil {
+		if err := json.Unmarshal(resp.body, out); err != nil {
 			return fmt.Errorf("decode spotify api %s: %w", pathAndQuery, err)
 		}
 		return nil

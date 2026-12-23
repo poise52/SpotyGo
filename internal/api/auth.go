@@ -84,7 +84,7 @@ func NewAuthClient(log *slog.Logger, store tokenStore, bus domain.EventBus) *Aut
 		profileURL:   spotifyMeURL,
 		store:        store,
 		bus:          bus,
-		httpClient:   &http.Client{Timeout: 12 * time.Second},
+		httpClient:   newHTTPClient(),
 		redirectPort: 8888,
 	}
 }
