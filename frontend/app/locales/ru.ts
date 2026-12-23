@@ -151,7 +151,6 @@ export const ru: Record<MessageKey, string> = {
 
   'player.nothingPlaying': 'Ничего не играет',
   'player.shuffle': 'Перемешать',
-  'player.smartShuffle': 'Умное перемешивание',
   'player.previous': 'Предыдущий трек',
   'player.playPause': 'Воспроизвести или пауза',
   'player.next': 'Следующий трек',

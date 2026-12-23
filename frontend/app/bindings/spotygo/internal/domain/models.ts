@@ -291,7 +291,6 @@ export class PlayerState {
     "updatedAtMs": number;
     "volume": number;
     "shuffle": boolean;
-    "smartShuffle": boolean;
     "repeat": RepeatMode;
     "deviceName": string;
 
@@ -320,9 +319,6 @@ export class PlayerState {
         }
         if (!("shuffle" in $$source)) {
             this["shuffle"] = false;
-        }
-        if (!("smartShuffle" in $$source)) {
-            this["smartShuffle"] = false;
         }
         if (!("repeat" in $$source)) {
             this["repeat"] = RepeatMode.$zero;

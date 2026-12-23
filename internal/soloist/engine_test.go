@@ -273,12 +273,12 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 		"options": map[string]any{
 			"shuffle": true,
 			"repeat":  "context",
-			"modes":   map[string]any{"context_enhancement": "RECOMMENDATION"},
+			"modes":   map[string]any{"context_enhancement": "RECOMMENDATION", "level": 2},
 		},
 	})
 
 	st := waitState(t, bus.states)
-	if !eng.IsActive() || !st.IsJam || !st.SmartShuffle || !st.Shuffle || st.Repeat != domain.RepeatContext || st.Volume != 72 {
+	if !eng.IsActive() || !st.IsJam || !st.Shuffle || st.Repeat != domain.RepeatContext || st.Volume != 72 {
 		t.Fatalf("unexpected playback_state: active=%v state=%+v", eng.IsActive(), st)
 	}
 
@@ -351,7 +351,7 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 		},
 	})
 	st = waitState(t, bus.states)
-	if st.Shuffle || st.SmartShuffle || st.Repeat != domain.RepeatTrack {
+	if st.Shuffle || st.Repeat != domain.RepeatTrack {
 		t.Fatalf("unexpected options_changed state: %+v", st)
 	}
 }

@@ -149,7 +149,6 @@ export const en = {
 
   'player.nothingPlaying': 'Nothing is playing',
   'player.shuffle': 'Shuffle',
-  'player.smartShuffle': 'Smart Shuffle',
   'player.previous': 'Previous track',
   'player.playPause': 'Play or pause',
   'player.next': 'Next track',

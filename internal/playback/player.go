@@ -204,7 +204,6 @@ func (p *Player) composeLocked() domain.PlayerState {
 	if p.list != nil {
 		view.ContextURI = p.list.source
 		view.Shuffle = p.list.shuffled
-		view.SmartShuffle = false
 		if view.Repeat != domain.RepeatTrack {
 			view.Repeat = domain.RepeatOff
 			if p.list.wrap {

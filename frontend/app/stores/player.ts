@@ -28,14 +28,12 @@ export const usePlayerStore = defineStore('player', () => {
     ...confirmed.value,
     volume: volume.volume.value,
     shuffle: modes.shuffle.value,
-    smartShuffle: modes.shuffle.value && confirmed.value.smartShuffle,
     repeat: modes.repeat.value,
   }))
 
   const isPlaying = computed(() => confirmed.value.status === PlaybackStatus.StatusPlaying)
   const isLoading = computed(() => confirmed.value.status === PlaybackStatus.StatusLoading)
   const isJam = computed(() => confirmed.value.isJam)
-  const isSmartShuffle = computed(() => state.value.smartShuffle)
   const currentTrack = computed<Track | null>(() => confirmed.value.track ?? null)
 
   const panel = useRightPanel()
@@ -90,7 +88,6 @@ export const usePlayerStore = defineStore('player', () => {
     isPlaying,
     isLoading,
     isJam,
-    isSmartShuffle,
     currentTrack,
     ...panel,
     ...queue,

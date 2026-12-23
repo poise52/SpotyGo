@@ -36,9 +36,8 @@ type wsPositionSync struct {
 }
 
 type wsOptions struct {
-	Shuffle bool              `json:"shuffle"`
-	Repeat  string            `json:"repeat"`
-	Modes   map[string]string `json:"modes"`
+	Shuffle bool   `json:"shuffle"`
+	Repeat  string `json:"repeat"`
 }
 
 type wsOptionsChanged struct {

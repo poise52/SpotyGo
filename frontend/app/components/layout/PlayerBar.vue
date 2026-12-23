@@ -17,7 +17,6 @@ import {
   SkipBack,
   SkipForward,
   Smartphone,
-  Sparkles,
   Speaker,
   SquarePlay,
   Tv,
@@ -188,23 +187,19 @@ async function selectDevice(deviceId: string) {
         <div class="flex items-center gap-4">
           <button
             type="button"
-            :aria-label="playerStore.isSmartShuffle ? t('player.smartShuffle') : t('player.shuffle')"
-            :title="playerStore.isSmartShuffle ? t('player.smartShuffle') : t('player.shuffle')"
+            :aria-label="t('player.shuffle')"
+            :title="t('player.shuffle')"
             :class="[
               'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
-              playerStore.state.shuffle || playerStore.isSmartShuffle
+              playerStore.state.shuffle
                 ? 'text-primary'
                 : 'text-muted-foreground hover:text-foreground',
             ]"
             @click="playerStore.toggleShuffle()"
           >
             <Shuffle class="size-4" />
-            <Sparkles
-              v-if="playerStore.isSmartShuffle"
-              class="size-2.5 text-primary absolute top-1 right-0.5"
-            />
             <span
-              v-if="playerStore.state.shuffle || playerStore.isSmartShuffle"
+              v-if="playerStore.state.shuffle"
               class="absolute bottom-0.5 size-1 rounded-full bg-primary"
             />
           </button>

@@ -220,6 +220,5 @@ func applyPosition(state *domain.PlayerState, position wsPosition) {
 
 func applyOptions(state *domain.PlayerState, options wsOptions) {
 	state.Shuffle = options.Shuffle
-	state.SmartShuffle = strings.EqualFold(options.Modes["context_enhancement"], "RECOMMENDATION")
 	state.Repeat = mapRepeat(options.Repeat)
 }

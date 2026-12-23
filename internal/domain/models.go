@@ -76,21 +76,20 @@ type SearchResult struct {
 }
 
 type PlayerState struct {
-	Revision     uint64         `json:"revision"`
-	Status       PlaybackStatus `json:"status"`
-	Track        *Track         `json:"track,omitempty"`
-	Queue        []Track        `json:"queue,omitempty"`
-	Previous     []Track        `json:"previous,omitempty"`
-	ContextURI   string         `json:"contextUri,omitempty"`
-	IsJam        bool           `json:"isJam"`
-	PositionMs   int64          `json:"positionMs"`
-	DurationMs   int64          `json:"durationMs"`
-	UpdatedAtMs  int64          `json:"updatedAtMs"`
-	Volume       int            `json:"volume"`
-	Shuffle      bool           `json:"shuffle"`
-	SmartShuffle bool           `json:"smartShuffle"`
-	Repeat       RepeatMode     `json:"repeat"`
-	DeviceName   string         `json:"deviceName"`
+	Revision    uint64         `json:"revision"`
+	Status      PlaybackStatus `json:"status"`
+	Track       *Track         `json:"track,omitempty"`
+	Queue       []Track        `json:"queue,omitempty"`
+	Previous    []Track        `json:"previous,omitempty"`
+	ContextURI  string         `json:"contextUri,omitempty"`
+	IsJam       bool           `json:"isJam"`
+	PositionMs  int64          `json:"positionMs"`
+	DurationMs  int64          `json:"durationMs"`
+	UpdatedAtMs int64          `json:"updatedAtMs"`
+	Volume      int            `json:"volume"`
+	Shuffle     bool           `json:"shuffle"`
+	Repeat      RepeatMode     `json:"repeat"`
+	DeviceName  string         `json:"deviceName"`
 }
 
 func (s PlayerState) PositionAt(nowMs int64) int64 {
