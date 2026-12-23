@@ -5,3 +5,5 @@ package app
 import "github.com/wailsapp/wails/v3/pkg/application"
 
 func enableSmoothZoom(application.Window) {}
+
+func enableSeamlessBackdrop(application.Window) {}

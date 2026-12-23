@@ -151,6 +151,16 @@
   }
 }
 
+@utility defer-shelf {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
+@utility defer-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
 .track-scroll {
   scrollbar-width: thin;
   scrollbar-color: oklch(1 0 0 / 16%) transparent;

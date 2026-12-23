@@ -154,7 +154,7 @@ function isLiked(uri: string): boolean {
           </div>
         </div>
 
-        <section v-if="shelfRecent.length > 0" class="flex flex-col gap-3">
+        <section v-if="shelfRecent.length > 0" class="defer-shelf flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
             {{ t('home.recentlyPlayed') }}
           </h2>
@@ -220,7 +220,7 @@ function isLiked(uri: string): boolean {
           </div>
         </section>
 
-        <section v-if="shelfPlaylists.length > 0" class="flex flex-col gap-3">
+        <section v-if="shelfPlaylists.length > 0" class="defer-shelf flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
             {{ t('home.yourPlaylists') }}
           </h2>
@@ -270,7 +270,7 @@ function isLiked(uri: string): boolean {
           </div>
         </section>
 
-        <section v-if="shelfAlbums.length > 0" class="flex flex-col gap-3">
+        <section v-if="shelfAlbums.length > 0" class="defer-shelf flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
             {{ t('home.savedAlbums') }}
           </h2>
@@ -321,7 +321,7 @@ function isLiked(uri: string): boolean {
           </div>
         </section>
 
-        <section v-if="shelfArtists.length > 0" class="flex flex-col gap-3">
+        <section v-if="shelfArtists.length > 0" class="defer-shelf flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
             {{ t('home.favoriteArtists') }}
           </h2>

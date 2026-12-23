@@ -97,7 +97,7 @@ const emptyLabel = computed(() => {
           <button
             type="button"
             :class="[
-              'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+              'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
               libraryStore.activeView === 'liked'
                 ? 'bg-accent text-foreground'
                 : 'hover:bg-accent/60 text-foreground',
@@ -141,7 +141,7 @@ const emptyLabel = computed(() => {
               :key="`pl-${playlist.uri}`"
               type="button"
               :class="[
-                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
                 libraryStore.activeView === 'playlist' && libraryStore.activePlaylist?.uri === playlist.uri
                   ? 'bg-accent text-foreground'
                   : 'hover:bg-accent/60 text-foreground',
@@ -180,7 +180,7 @@ const emptyLabel = computed(() => {
               :key="`al-${album.uri}`"
               type="button"
               :class="[
-                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
                 libraryStore.activeView === 'album' && libraryStore.activeAlbum?.uri === album.uri
                   ? 'bg-accent text-foreground'
                   : 'hover:bg-accent/60 text-foreground',
@@ -219,7 +219,7 @@ const emptyLabel = computed(() => {
               :key="`ar-${artist.uri}`"
               type="button"
               :class="[
-                'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
+                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
                 libraryStore.activeView === 'artist' && libraryStore.activeArtist?.uri === artist.uri
                   ? 'bg-accent text-foreground'
                   : 'hover:bg-accent/60 text-foreground',

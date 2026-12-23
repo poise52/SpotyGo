@@ -138,7 +138,7 @@ func Run(embeddedAssets fs.FS) error {
 		Height:           720,
 		MinWidth:         880,
 		MinHeight:        580,
-		BackgroundColour: application.NewRGB(10, 10, 11),
+		BackgroundColour: application.NewRGB(5, 5, 5),
 		URL:              "/",
 		Mac: application.MacWindow{
 			TitleBar:                application.MacTitleBarHiddenInset,
@@ -146,6 +146,7 @@ func Run(embeddedAssets fs.FS) error {
 		},
 	})
 	enableSmoothZoom(window)
+	enableSeamlessBackdrop(window)
 
 	return wailsApp.Run()
 }
