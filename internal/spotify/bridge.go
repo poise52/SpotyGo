@@ -350,8 +350,8 @@ func extractSpotifyID(uri string) string {
 func mapPlaybackError(data daemon.ApiEventDataPlaybackError) *domain.AppError {
 	msg := strings.ToLower(data.Message + " " + data.Kind)
 	switch {
-	case strings.Contains(msg, "premium"):
-		return domain.NewAppError(domain.ErrCodePremiumRequired, "Для воспроизведения нужен Spotify Premium", domain.ErrPremiumRequired)
+	case strings.Contains(msg, "premium") || strings.Contains(msg, "aes key with code 1"):
+		return domain.NewAppError(domain.ErrCodePremiumRequired, "Spotify отклонил ключ аудио (нужен Premium или есть ограничение аккаунта)", domain.ErrPremiumRequired)
 	case strings.Contains(msg, "network") || strings.Contains(msg, "timeout") || strings.Contains(msg, "eof"):
 		return domain.NewAppError(domain.ErrCodeNetwork, "Потеряна связь со Spotify", domain.ErrNetwork)
 	case data.Unplayable:

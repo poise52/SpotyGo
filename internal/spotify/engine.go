@@ -108,8 +108,9 @@ func (e *Engine) startDaemon(credType string) error {
 		ImageSize:             "large",
 		NormalisationDisabled: false,
 		Metadata: daemon.MetadataConfig{
-			Enabled:   true,
-			MaxTracks: 500,
+			Enabled:      true,
+			ContextSweep: true,
+			MaxTracks:    500,
 		},
 		Search: daemon.SearchConfig{
 			Enabled: true,
