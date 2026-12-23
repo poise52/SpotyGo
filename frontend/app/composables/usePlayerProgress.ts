@@ -1,11 +1,13 @@
 import { PlaybackStatus } from '~/bindings/spotygo/internal/domain/models'
 
+const REFRESH_INTERVAL_MS = 250
+
 export function usePlayerProgress() {
   const playerStore = usePlayerStore()
 
   const displayMs = ref(0)
   const isDragging = ref(false)
-  let rafId: number | null = null
+  let timer: ReturnType<typeof setInterval> | null = null
 
   function computePosition(): number {
     const s = playerStore.state
@@ -18,27 +20,13 @@ export function usePlayerProgress() {
     return s.durationMs > 0 ? Math.min(pos, s.durationMs) : pos
   }
 
-  function tick() {
-    if (!isDragging.value) {
-      displayMs.value = computePosition()
-    }
-    if (playerStore.state.status === PlaybackStatus.StatusPlaying) {
-      rafId = requestAnimationFrame(tick)
-    } else {
-      rafId = null
-    }
+  function refresh() {
+    if (!isDragging.value) displayMs.value = computePosition()
   }
 
-  function startLoop() {
-    if (rafId !== null) return
-    rafId = requestAnimationFrame(tick)
-  }
-
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId)
-      rafId = null
-    }
+  function stopTimer() {
+    if (timer !== null) clearInterval(timer)
+    timer = null
   }
 
   watch(
@@ -49,21 +37,16 @@ export function usePlayerProgress() {
       playerStore.state.durationMs,
     ],
     () => {
-      if (!isDragging.value) {
-        displayMs.value = computePosition()
-      }
+      stopTimer()
+      refresh()
       if (playerStore.state.status === PlaybackStatus.StatusPlaying) {
-        startLoop()
-      } else {
-        stopLoop()
+        timer = setInterval(refresh, REFRESH_INTERVAL_MS)
       }
     },
     { immediate: true },
   )
 
-  onUnmounted(() => {
-    stopLoop()
-  })
+  onUnmounted(stopTimer)
 
   function onDrag(values: number[] | undefined) {
     if (!values || values.length === 0) return
