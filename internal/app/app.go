@@ -21,7 +21,7 @@ import (
 
 const (
 	AppName    = "SpotyGo"
-	AppVersion = "0.1.0"
+	AppVersion = "0.1.1"
 
 	memoryLimit         = 64 << 20
 	playbackStopTimeout = 3 * time.Second
