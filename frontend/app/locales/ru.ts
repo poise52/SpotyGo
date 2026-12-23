@@ -126,6 +126,8 @@ export const ru: Record<MessageKey, string> = {
   'queue.tabRecent': 'Недавно прослушано',
   'queue.close': 'Закрыть очередь',
   'queue.jam': 'Джем',
+  'queue.jamExperimental': 'Эксперимент',
+  'queue.jamExperimentalHint': 'Джем работает через закрытый API Spotify и может перестать работать',
   'queue.jamHostedBy': 'Джем · {host}',
   'queue.jamMembers': 'Участников: {count}',
   'queue.jamActiveSession': 'Сессия активна',

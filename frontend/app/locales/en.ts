@@ -124,6 +124,8 @@ export const en = {
   'queue.tabRecent': 'Recently played',
   'queue.close': 'Close queue',
   'queue.jam': 'Jam',
+  'queue.jamExperimental': 'Experimental',
+  'queue.jamExperimentalHint': 'Jam relies on a private Spotify API and may stop working',
   'queue.jamHostedBy': 'Jam · {host}',
   'queue.jamMembers': 'Members: {count}',
   'queue.jamActiveSession': 'Active session',

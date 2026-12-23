@@ -154,9 +154,17 @@ function onJamControlChange(next: boolean) {
         >
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-semibold text-foreground truncate">
-                {{ jamTitle }}
-              </p>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <p class="text-sm font-semibold text-foreground truncate">
+                  {{ jamTitle }}
+                </p>
+                <span
+                  :title="t('queue.jamExperimentalHint')"
+                  class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                >
+                  {{ t('queue.jamExperimental') }}
+                </span>
+              </div>
               <p class="text-[11px] text-muted-foreground tabular-nums">
                 <span v-if="jamMembers.length > 0">{{ t('queue.jamMembers', { count: jamMembers.length }) }}</span>
                 <span v-else>{{ t('queue.jamActiveSession') }}</span>
