@@ -122,7 +122,7 @@ func (f *fakeEngine) Prev(context.Context) error                 { f.record("pre
 func (f *fakeEngine) Seek(context.Context, int64) error          { f.record("seek"); return nil }
 func (f *fakeEngine) SetVolume(context.Context, int) error       { f.record("volume"); return nil }
 func (f *fakeEngine) RefreshQueue(context.Context) error         { return nil }
-func (f *fakeEngine) Deactivate(context.Context) error           { return nil }
+func (f *fakeEngine) Deactivate(context.Context) error           { f.record("deactivate"); return nil }
 func (f *fakeEngine) Close() error                               { return nil }
 
 type fakeCatalog struct {
@@ -454,5 +454,26 @@ func TestToggleStartsQueueWhenIdle(t *testing.T) {
 	}
 	if len(player.State().Queue) != 0 {
 		t.Fatal("played track must leave the queue")
+	}
+}
+
+func TestStopClearsSessionStateAndDeactivates(t *testing.T) {
+	player, engine, _ := newTestPlayer(t, true)
+	if err := player.PlayTracks(context.Background(), makeTracks(5), "", "spotify:collection"); err != nil {
+		t.Fatal(err)
+	}
+	if err := player.Enqueue(context.Background(), makeTracks(1)[0]); err != nil {
+		t.Fatal(err)
+	}
+	engine.took()
+
+	if err := player.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls := engine.took(); !slices.Equal(calls, []string{"deactivate"}) {
+		t.Fatalf("unexpected engine calls %v", calls)
+	}
+	if state := player.State(); len(state.Queue) != 0 || len(state.Previous) != 0 {
+		t.Fatalf("queue survived sign out: %+v", state)
 	}
 }

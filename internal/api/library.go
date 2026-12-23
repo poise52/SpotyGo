@@ -634,7 +634,7 @@ func (c *Client) warmLikedCache(ctx context.Context) {
 	for page := 0; page < 4; page++ {
 		res, err := c.GetLikedTracks(ctx, page*50, 50)
 		if err != nil {
-			break
+			return
 		}
 		if len(res.Items) < 50 || (res.Total > 0 && (page+1)*50 >= res.Total) {
 			break

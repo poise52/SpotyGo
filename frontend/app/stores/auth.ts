@@ -7,6 +7,7 @@ export const useAuthStore = defineStore('auth', () => {
   const { t } = useI18n()
   const status = ref<AuthStatus>(new AuthStatus())
   const loading = ref(false)
+  let signingOut = false
 
   const isAuthenticated = computed(() => status.value.authenticated)
   const displayName = computed(() => {
@@ -29,6 +30,8 @@ export const useAuthStore = defineStore('auth', () => {
     status.value = next
     if (next.authenticated && !wasAuth) {
       toast.success(t('toast.signedIn', { name: displayName.value }))
+    } else if (!next.authenticated && wasAuth && !signingOut) {
+      toast.error(t('toast.sessionExpired'))
     }
   }
 
@@ -67,12 +70,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    signingOut = true
     try {
       await AuthService.Logout()
       status.value = new AuthStatus()
       toast.info(t('toast.signedOut'))
     } catch (err) {
       toast.error(t('toast.logoutError', { err: String(err) }))
+    } finally {
+      signingOut = false
     }
   }
 

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"time"
 
 	"spotygo/internal/api"
 	"spotygo/internal/domain"
@@ -21,6 +22,8 @@ import (
 const (
 	AppName    = "SpotyGo"
 	AppVersion = "0.1.0"
+
+	playbackStopTimeout = 3 * time.Second
 )
 
 func Run(embeddedAssets fs.FS) error {
@@ -54,7 +57,7 @@ func Run(embeddedAssets fs.FS) error {
 
 	bus := newWailsEventBus()
 
-	authClient := api.NewAuthClient(tokenStore, bus)
+	authClient := api.NewAuthClient(logger, tokenStore, bus)
 	authClient.Configure(initialSettings.SpotifyClientID, initialSettings.OAuthRedirectPort)
 
 	libraryClient := api.NewClient(authClient)
@@ -63,6 +66,19 @@ func Run(embeddedAssets fs.FS) error {
 	soloistEngine := soloist.NewEngine(logger, bus, AppName)
 	soloistEngine.Configure(initialSettings)
 	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus)
+	authClient.Observe(func(status domain.AuthStatus) {
+		libraryClient.ResetSession()
+		if status.Authenticated {
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), playbackStopTimeout)
+			defer cancel()
+			if err := player.Stop(ctx); err != nil {
+				logger.Warn("stop playback on sign out failed", "error", err)
+			}
+		}()
+	})
 
 	systemService := service.NewSystemService(AppName, AppVersion)
 	authService := service.NewAuthService(authClient)

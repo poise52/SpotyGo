@@ -287,6 +287,28 @@ func (p *Player) Toggle(ctx context.Context) error {
 	return p.engine.TogglePlay(ctx)
 }
 
+func (p *Player) Stop(ctx context.Context) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	active := p.active
+	p.dropListLocked()
+	p.queue = nil
+	p.history = nil
+	p.handoff = nil
+	p.deviceID = ""
+	p.remoteID = ""
+	p.publishLocked()
+	p.armHandoffLocked()
+	p.mu.Unlock()
+
+	if !active {
+		return nil
+	}
+	return p.engine.Deactivate(ctx)
+}
+
 func (p *Player) Next(ctx context.Context) error {
 	p.operations.Lock()
 	defer p.operations.Unlock()

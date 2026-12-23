@@ -12,8 +12,9 @@ import (
 )
 
 type fakeAuth struct {
-	token  string
-	status domain.AuthStatus
+	token     string
+	refreshes int
+	status    domain.AuthStatus
 }
 
 func (f *fakeAuth) RestoreSession(context.Context) (domain.AuthStatus, error) {
@@ -22,9 +23,14 @@ func (f *fakeAuth) RestoreSession(context.Context) (domain.AuthStatus, error) {
 func (f *fakeAuth) LoginPKCE(context.Context, string) (domain.AuthStatus, error) {
 	return f.status, nil
 }
-func (f *fakeAuth) Logout(context.Context) error { return nil }
+func (f *fakeAuth) Logout(context.Context) error  { return nil }
 func (f *fakeAuth) AuthStatus() domain.AuthStatus { return f.status }
 func (f *fakeAuth) AccessToken(context.Context) (string, error) {
+	return f.token, nil
+}
+func (f *fakeAuth) RefreshAccessToken(context.Context, string) (string, error) {
+	f.refreshes++
+	f.token = "refreshed-token"
 	return f.token, nil
 }
 

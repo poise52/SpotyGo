@@ -223,6 +223,7 @@ export const en = {
   'toast.clientIdRequired': 'Enter your Spotify Client ID',
   'toast.authError': 'Authentication error: {err}',
   'toast.openBrowserFailed': 'Failed to open browser: {err}',
+  'toast.sessionExpired': 'Your Spotify session has expired. Sign in again',
   'toast.signedOut': 'Signed out',
   'toast.logoutError': 'Sign out error: {err}',
   'toast.loadPlaylistsFailed': 'Failed to load playlists: {err}',

@@ -16,7 +16,6 @@ type OAuthToken struct {
 	ExpiresAt    int64  `json:"expiresAt"`
 	UserID       string `json:"userId"`
 	DisplayName  string `json:"displayName"`
-	IsPremium    bool   `json:"isPremium"`
 }
 
 type TokenStore struct {

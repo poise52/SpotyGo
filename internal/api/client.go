@@ -92,6 +92,13 @@ func (c *Client) SetImageSize(size string) {
 	c.mu.Unlock()
 }
 
+func (c *Client) ResetSession() {
+	c.likedMu.Lock()
+	clear(c.likedCache)
+	c.likedWarmed = false
+	c.likedMu.Unlock()
+}
+
 func (c *Client) currentImageSize() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -117,7 +124,8 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 		endpoint = base + endpoint
 	}
 
-	for attempt := 0; attempt < 2; attempt++ {
+	throttled, refreshed := false, false
+	for {
 		token, err := c.auth.AccessToken(ctx)
 		if err != nil {
 			return err
@@ -143,7 +151,8 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 			return fmt.Errorf("spotify api %s %s: %w", method, pathAndQuery, err)
 		}
 
-		if resp.StatusCode == http.StatusTooManyRequests && attempt == 0 {
+		if resp.StatusCode == http.StatusTooManyRequests && !throttled {
+			throttled = true
 			retryAfter, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 			_ = resp.Body.Close()
 			if retryAfter <= 0 || retryAfter > 2 {
@@ -164,7 +173,14 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 		}
 
 		if resp.StatusCode == http.StatusUnauthorized {
-			return domain.ErrNotAuthenticated
+			if refreshed {
+				return domain.ErrNotAuthenticated
+			}
+			refreshed = true
+			if _, err := c.auth.RefreshAccessToken(ctx, token); err != nil {
+				return err
+			}
+			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			var parsed spotifyErrorEnvelope
@@ -185,6 +201,4 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 		}
 		return nil
 	}
-
-	return &apiError{Status: http.StatusTooManyRequests, Method: method, Path: pathAndQuery, Message: "rate limited"}
 }

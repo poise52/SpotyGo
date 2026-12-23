@@ -128,15 +128,11 @@ export class AuthStatus {
     "authenticated": boolean;
     "username"?: string;
     "displayName"?: string;
-    "isPremium": boolean;
 
     /** Creates a new AuthStatus instance. */
     constructor($$source: Partial<AuthStatus> = {}) {
         if (!("authenticated" in $$source)) {
             this["authenticated"] = false;
-        }
-        if (!("isPremium" in $$source)) {
-            this["isPremium"] = false;
         }
 
         Object.assign(this, $$source);

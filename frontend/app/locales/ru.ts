@@ -225,6 +225,7 @@ export const ru: Record<MessageKey, string> = {
   'toast.clientIdRequired': 'Введи Spotify Client ID',
   'toast.authError': 'Ошибка авторизации: {err}',
   'toast.openBrowserFailed': 'Не удалось открыть браузер: {err}',
+  'toast.sessionExpired': 'Сессия Spotify истекла. Войдите снова',
   'toast.signedOut': 'Вы вышли из аккаунта',
   'toast.logoutError': 'Ошибка выхода: {err}',
   'toast.loadPlaylistsFailed': 'Не удалось загрузить плейлисты: {err}',

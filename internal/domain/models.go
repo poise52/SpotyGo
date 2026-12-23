@@ -177,5 +177,4 @@ type AuthStatus struct {
 	Authenticated bool   `json:"authenticated"`
 	Username      string `json:"username,omitempty"`
 	DisplayName   string `json:"displayName,omitempty"`
-	IsPremium     bool   `json:"isPremium"`
 }

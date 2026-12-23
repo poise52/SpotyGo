@@ -24,7 +24,6 @@ func TestTokenStoreLifecycleAndPermissions(t *testing.T) {
 		ExpiresAt:    123456,
 		UserID:       "user1",
 		DisplayName:  "Alice",
-		IsPremium:    true,
 	}
 	if err := store.Save(tok); err != nil {
 		t.Fatal(err)

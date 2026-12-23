@@ -12,6 +12,7 @@ type AuthProvider interface {
 	Logout(ctx context.Context) error
 	AuthStatus() AuthStatus
 	AccessToken(ctx context.Context) (string, error)
+	RefreshAccessToken(ctx context.Context, rejected string) (string, error)
 }
 
 type PlayerEngine interface {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -30,13 +31,19 @@ const (
 )
 
 type AuthClient struct {
-	store      *storage.TokenStore
+	log        *slog.Logger
+	store      tokenStore
 	bus        domain.EventBus
 	httpClient *http.Client
+	tokenURL   string
+	profileURL string
 
 	mu              sync.Mutex
 	refreshMu       sync.Mutex
 	token           storage.OAuthToken
+	session         uint64
+	unsaved         bool
+	observer        func(domain.AuthStatus)
 	openURL         func(string) error
 	defaultClientID string
 	redirectPort    int
@@ -55,7 +62,13 @@ type tokenResponse struct {
 type meResponse struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
-	Product     string `json:"product"`
+}
+
+func (m meResponse) name() string {
+	if name := strings.TrimSpace(m.DisplayName); name != "" {
+		return name
+	}
+	return m.ID
 }
 
 type pkceCallback struct {
@@ -64,8 +77,11 @@ type pkceCallback struct {
 	err   string
 }
 
-func NewAuthClient(store *storage.TokenStore, bus domain.EventBus) *AuthClient {
+func NewAuthClient(log *slog.Logger, store tokenStore, bus domain.EventBus) *AuthClient {
 	return &AuthClient{
+		log:          log,
+		tokenURL:     spotifyTokenURL,
+		profileURL:   spotifyMeURL,
 		store:        store,
 		bus:          bus,
 		httpClient:   &http.Client{Timeout: 12 * time.Second},
@@ -88,46 +104,6 @@ func (a *AuthClient) Configure(clientID string, redirectPort int) {
 		a.redirectPort = 8888
 	}
 	a.mu.Unlock()
-}
-
-func (a *AuthClient) RestoreSession(ctx context.Context) (domain.AuthStatus, error) {
-	saved, err := a.store.Load()
-	if err != nil {
-		return domain.AuthStatus{Authenticated: false}, err
-	}
-	if saved.AccessToken == "" && saved.RefreshToken == "" {
-		return domain.AuthStatus{Authenticated: false}, nil
-	}
-
-	a.mu.Lock()
-	a.token = saved
-	a.mu.Unlock()
-
-	accessToken, err := a.AccessToken(ctx)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotAuthenticated) {
-			_ = a.Logout(ctx)
-			return domain.AuthStatus{Authenticated: false}, nil
-		}
-		return a.AuthStatus(), err
-	}
-
-	if profile, err := a.fetchMe(ctx, accessToken); err == nil {
-		a.mu.Lock()
-		a.token.UserID = profile.ID
-		a.token.DisplayName = profile.DisplayName
-		if a.token.DisplayName == "" {
-			a.token.DisplayName = profile.ID
-		}
-		a.token.IsPremium = strings.EqualFold(profile.Product, "premium")
-		updated := a.token
-		a.mu.Unlock()
-		_ = a.store.Save(updated)
-	}
-
-	status := a.AuthStatus()
-	a.emitAuth(status)
-	return status, nil
 }
 
 func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.AuthStatus, error) {
@@ -252,110 +228,18 @@ func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.Aut
 		return domain.AuthStatus{}, fmt.Errorf("fetch spotify profile: %w", err)
 	}
 
-	displayName := strings.TrimSpace(profile.DisplayName)
-	if displayName == "" {
-		displayName = profile.ID
-	}
-
-	stored := storage.OAuthToken{
+	return a.openSession(storage.OAuthToken{
 		ClientID:     cid,
 		AccessToken:  tok.AccessToken,
 		RefreshToken: tok.RefreshToken,
 		ExpiresAt:    time.Now().Unix() + tok.ExpiresIn,
 		UserID:       profile.ID,
-		DisplayName:  displayName,
-		IsPremium:    strings.EqualFold(profile.Product, "premium"),
-	}
-
-	if err := a.store.Save(stored); err != nil {
-		return domain.AuthStatus{}, err
-	}
-
-	a.mu.Lock()
-	a.token = stored
-	a.mu.Unlock()
-
-	status := a.AuthStatus()
-	a.emitAuth(status)
-	return status, nil
-}
-
-func (a *AuthClient) Logout(ctx context.Context) error {
-	a.mu.Lock()
-	a.token = storage.OAuthToken{}
-	a.mu.Unlock()
-
-	if err := a.store.Clear(); err != nil {
-		return err
-	}
-
-	a.emitAuth(domain.AuthStatus{Authenticated: false})
-	return nil
-}
-
-func (a *AuthClient) AuthStatus() domain.AuthStatus {
-	a.mu.Lock()
-	t := a.token
-	a.mu.Unlock()
-
-	if t.AccessToken == "" && t.RefreshToken == "" {
-		return domain.AuthStatus{Authenticated: false}
-	}
-	return domain.AuthStatus{
-		Authenticated: true,
-		Username:      t.UserID,
-		DisplayName:   t.DisplayName,
-		IsPremium:     t.IsPremium,
-	}
-}
-
-func (a *AuthClient) AccessToken(ctx context.Context) (string, error) {
-	a.mu.Lock()
-	current := a.token
-	a.mu.Unlock()
-
-	if current.AccessToken != "" && time.Now().Unix() < current.ExpiresAt-60 {
-		return current.AccessToken, nil
-	}
-
-	a.refreshMu.Lock()
-	defer a.refreshMu.Unlock()
-
-	a.mu.Lock()
-	current = a.token
-	a.mu.Unlock()
-
-	if current.AccessToken != "" && time.Now().Unix() < current.ExpiresAt-60 {
-		return current.AccessToken, nil
-	}
-	if current.RefreshToken == "" || current.ClientID == "" {
-		return "", domain.ErrNotAuthenticated
-	}
-
-	tok, err := a.exchangeToken(ctx, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {current.RefreshToken},
-		"client_id":     {current.ClientID},
-	})
-	if err != nil {
-		return "", err
-	}
-
-	a.mu.Lock()
-	a.token.AccessToken = tok.AccessToken
-	if tok.RefreshToken != "" {
-		a.token.RefreshToken = tok.RefreshToken
-	}
-	a.token.ExpiresAt = time.Now().Unix() + tok.ExpiresIn
-	updated := a.token
-	a.mu.Unlock()
-
-	_ = a.store.Save(updated)
-	return updated.AccessToken, nil
+		DisplayName:  profile.name(),
+	}), nil
 }
 
 func (a *AuthClient) exchangeToken(ctx context.Context, form url.Values) (*tokenResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, spotifyTokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +282,7 @@ func (a *AuthClient) exchangeToken(ctx context.Context, form url.Values) (*token
 }
 
 func (a *AuthClient) fetchMe(ctx context.Context, token string) (*meResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, spotifyMeURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.profileURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -423,12 +307,6 @@ func (a *AuthClient) fetchMe(ctx context.Context, token string) (*meResponse, er
 		return nil, err
 	}
 	return &profile, nil
-}
-
-func (a *AuthClient) emitAuth(status domain.AuthStatus) {
-	if a.bus != nil {
-		a.bus.Emit(domain.EventAuthChanged, status)
-	}
 }
 
 func randomURLToken(numBytes int) (string, error) {
