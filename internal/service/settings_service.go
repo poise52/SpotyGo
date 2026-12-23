@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"sync"
 
 	"spotygo/internal/domain"
 )
 
 type SettingsService struct {
+	saving      sync.Mutex
 	store       domain.SettingsStore
 	onApply     func(ctx context.Context, prev, next domain.AppSettings) error
 	soloistInfo func() domain.SoloistInfo
@@ -29,6 +31,9 @@ func (s *SettingsService) GetSettings() (domain.AppSettings, error) {
 }
 
 func (s *SettingsService) SaveSettings(ctx context.Context, next domain.AppSettings) (domain.AppSettings, error) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
 	prev, err := s.store.Load()
 	if err != nil {
 		prev = domain.DefaultAppSettings()

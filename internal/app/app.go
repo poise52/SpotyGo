@@ -93,7 +93,6 @@ func Run(embeddedAssets fs.FS) error {
 		soloistChanged := prev.AudioDevice != next.AudioDevice ||
 			prev.ExclusiveAudio != next.ExclusiveAudio ||
 			prev.VolumeNormalization != next.VolumeNormalization ||
-			prev.InitialVolume != next.InitialVolume ||
 			prev.SoloistPath != next.SoloistPath
 
 		if !soloistChanged {
