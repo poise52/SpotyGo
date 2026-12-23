@@ -1,0 +1,18 @@
+# Go / Wails build artifacts
+bin/
+*.exe
+*.app
+*.dmg
+*.test
+*.out
+
+# OS & IDE
+.DS_Store
+.idea/
+.vscode/
+.fleet/
+
+# Secrets / Local env
+.env
+.env.*
+!.env.example
