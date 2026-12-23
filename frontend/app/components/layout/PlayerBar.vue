@@ -36,6 +36,7 @@ import { formatArtists, formatDuration } from '~/utils/format'
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 const { displayMs, onDrag, onCommit } = usePlayerProgress()
+const { t } = useI18n()
 
 const devicesOpen = ref(false)
 
@@ -137,7 +138,7 @@ async function selectDevice(deviceId: string) {
 
           <button
             type="button"
-            :aria-label="isCurrentLiked ? 'Убрать из любимых' : 'Добавить в любимые'"
+            :aria-label="isCurrentLiked ? t('tracklist.unlike') : t('tracklist.like')"
             :class="[
               'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
               isCurrentLiked
@@ -157,7 +158,7 @@ async function selectDevice(deviceId: string) {
         </div>
         <div class="min-w-0 flex-1">
           <p class="text-sm text-muted-foreground truncate">
-            Ничего не играет
+            {{ t('player.nothingPlaying') }}
           </p>
         </div>
       </div>
@@ -166,7 +167,7 @@ async function selectDevice(deviceId: string) {
         <div class="flex items-center gap-4">
           <button
             type="button"
-            aria-label="Перемешать"
+            :aria-label="t('player.shuffle')"
             :class="[
               'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
               playerStore.state.shuffle
@@ -184,7 +185,7 @@ async function selectDevice(deviceId: string) {
 
           <button
             type="button"
-            aria-label="Предыдущий трек"
+            :aria-label="t('player.previous')"
             class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             @click="playerStore.prev()"
           >
@@ -193,7 +194,7 @@ async function selectDevice(deviceId: string) {
 
           <button
             type="button"
-            aria-label="Воспроизвести или пауза"
+            :aria-label="t('player.playPause')"
             class="size-9 rounded-full bg-foreground text-background flex items-center justify-center hover:scale-[1.04] active:scale-95 transition-transform duration-150 cursor-pointer"
             @click="playerStore.togglePlay()"
           >
@@ -204,7 +205,7 @@ async function selectDevice(deviceId: string) {
 
           <button
             type="button"
-            aria-label="Следующий трек"
+            :aria-label="t('player.next')"
             class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             @click="playerStore.next()"
           >
@@ -213,7 +214,7 @@ async function selectDevice(deviceId: string) {
 
           <button
             type="button"
-            aria-label="Повтор"
+            :aria-label="t('player.repeat')"
             :class="[
               'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
               playerStore.state.repeat !== RepeatMode.RepeatOff
@@ -255,7 +256,7 @@ async function selectDevice(deviceId: string) {
       <div class="w-[30%] min-w-[200px] flex items-center justify-end gap-1.5">
         <button
           type="button"
-          aria-label="Очередь воспроизведения"
+          :aria-label="t('player.queue')"
           :class="[
             'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
             playerStore.queueOpen
@@ -275,7 +276,7 @@ async function selectDevice(deviceId: string) {
           <PopoverTrigger as-child>
             <button
               type="button"
-              aria-label="Устройства воспроизведения"
+              :aria-label="t('player.devices')"
               :class="[
                 'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
                 devicesOpen
@@ -296,11 +297,11 @@ async function selectDevice(deviceId: string) {
             >
               <div class="px-2 py-1.5 flex items-center justify-between gap-2 border-b border-border/60 mb-1.5">
                 <span class="text-xs font-semibold text-foreground">
-                  Устройства Connect
+                  {{ t('player.devicesTitle') }}
                 </span>
                 <button
                   type="button"
-                  aria-label="Обновить устройства"
+                  :aria-label="t('player.refreshDevices')"
                   class="size-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
                   @click="playerStore.loadDevices()"
                 >
@@ -313,14 +314,14 @@ async function selectDevice(deviceId: string) {
                 class="py-6 flex items-center justify-center gap-2 text-xs text-muted-foreground"
               >
                 <Loader2 class="size-4 animate-spin" />
-                <span>Поиск устройств...</span>
+                <span>{{ t('player.searchingDevices') }}</span>
               </div>
 
               <p
                 v-else-if="playerStore.devices.length === 0"
                 class="px-2 py-5 text-center text-xs text-muted-foreground"
               >
-                Нет доступных устройств
+                {{ t('player.noDevices') }}
               </p>
 
               <div v-else class="flex flex-col gap-0.5 max-h-60 overflow-y-auto track-scroll">
@@ -347,7 +348,7 @@ async function selectDevice(deviceId: string) {
                         device.isActive ? 'text-primary/90' : 'text-muted-foreground',
                       ]"
                     >
-                      {{ device.isActive ? 'Активно' : device.type || 'Устройство' }}
+                      {{ device.isActive ? t('player.deviceActive') : device.type || t('player.deviceFallback') }}
                       <span> · {{ device.volume }}%</span>
                     </p>
                   </div>
@@ -360,7 +361,7 @@ async function selectDevice(deviceId: string) {
 
         <button
           type="button"
-          aria-label="Громкость"
+          :aria-label="t('player.volume')"
           class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 ml-1"
           @click="playerStore.toggleMute()"
         >
@@ -386,7 +387,7 @@ async function selectDevice(deviceId: string) {
       @click="openQueuePanel"
     >
       <Users class="size-3.5 shrink-0" />
-      <span>Джем активен · Очередь доступна</span>
+      <span>{{ t('player.jamBanner') }}</span>
     </button>
   </footer>
 </template>

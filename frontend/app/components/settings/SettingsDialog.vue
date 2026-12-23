@@ -22,8 +22,10 @@ const emit = defineEmits<{
 }>()
 
 const settingsStore = useSettingsStore()
+const { t } = useI18n()
 
 const draft = reactive({
+  language: 'auto',
   audioDevice: '',
   exclusiveAudio: false,
   volumeNormalization: 'auto',
@@ -33,22 +35,41 @@ const draft = reactive({
   audioBackend: 'soloist',
 })
 
-const normalizationOptions = [
-  { value: 'auto', label: 'Авто' },
-  { value: 'off', label: 'Выкл' },
-  { value: 'quiet', label: 'Тихо' },
-  { value: 'normal', label: 'Норм' },
-  { value: 'loud', label: 'Громко' },
-]
+const languageOptions = computed(() => [
+  { value: 'auto', label: t('settings.languageAuto') },
+  { value: 'en', label: t('settings.languageEn') },
+  { value: 'ru', label: t('settings.languageRu') },
+])
 
-const imageSizeOptions = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-]
+const normalizationOptions = computed(() => [
+  { value: 'auto', label: t('settings.normAuto') },
+  { value: 'off', label: t('settings.normOff') },
+  { value: 'quiet', label: t('settings.normQuiet') },
+  { value: 'normal', label: t('settings.normNormal') },
+  { value: 'loud', label: t('settings.normLoud') },
+])
+
+const imageSizeOptions = computed(() => [
+  { value: 'small', label: t('settings.coverSmall') },
+  { value: 'medium', label: t('settings.coverMedium') },
+  { value: 'large', label: t('settings.coverLarge') },
+])
+
+const audioDeviceLabel = computed(() =>
+  settingsStore.isMac ? t('settings.audioDeviceMac') : t('settings.audioDeviceOther'),
+)
+
+const exclusiveAudioDesc = computed(() =>
+  settingsStore.isMac ? t('settings.exclusiveAudioMacDesc') : t('settings.exclusiveAudioOtherDesc'),
+)
+
+const soloistPathPlaceholder = computed(() =>
+  settingsStore.isWindows ? t('settings.soloistPathPlaceholderWin') : t('settings.soloistPathPlaceholderUnix'),
+)
 
 function syncDraftFromStore() {
   const s = settingsStore.settings
+  draft.language = s.language || 'auto'
   draft.audioDevice = s.audioDevice || ''
   draft.exclusiveAudio = Boolean(s.exclusiveAudio)
   draft.volumeNormalization = s.volumeNormalization || 'auto'
@@ -81,18 +102,18 @@ const expiryBadge = computed<{
 }>(() => {
   const info = settingsStore.soloistInfo
   if (!info.found) {
-    return { label: 'Не найден', tone: 'error' }
+    return { label: t('settings.soloistNotFound'), tone: 'error' }
   }
   if (info.expiresInDays < 0) {
-    return { label: 'Найден', tone: 'ok' }
+    return { label: t('settings.soloistFound'), tone: 'ok' }
   }
   if (info.expiresInDays === 0) {
-    return { label: 'Срок истёк', tone: 'error' }
+    return { label: t('settings.soloistExpired'), tone: 'error' }
   }
   if (info.expiresInDays <= 14) {
-    return { label: `Истекает через ${info.expiresInDays} дн.`, tone: 'warn' }
+    return { label: t('settings.soloistExpiresIn', { days: info.expiresInDays }), tone: 'warn' }
   }
-  return { label: `Активен · ${info.expiresInDays} дн.`, tone: 'ok' }
+  return { label: t('settings.soloistActiveDays', { days: info.expiresInDays }), tone: 'ok' }
 })
 
 function onInitialVolumeChange(values: number[] | undefined) {
@@ -104,6 +125,7 @@ function onInitialVolumeChange(values: number[] | undefined) {
 async function handleSave() {
   const ok = await settingsStore.save(
     new AppSettings({
+      language: draft.language || 'auto',
       audioDevice: draft.audioDevice,
       exclusiveAudio: draft.exclusiveAudio,
       volumeNormalization: draft.volumeNormalization,
@@ -124,10 +146,10 @@ async function handleSave() {
     <DialogContent class="bg-card border-border sm:max-w-[500px] p-0 gap-0 overflow-hidden">
       <DialogHeader class="px-6 pt-5 pb-4 border-b border-border/60">
         <DialogTitle class="font-heading text-lg font-bold text-foreground">
-          Настройки
+          {{ t('settings.title') }}
         </DialogTitle>
         <DialogDescription class="text-xs text-muted-foreground">
-          Аудиовывод, движок воспроизведения и расход памяти
+          {{ t('settings.description') }}
         </DialogDescription>
       </DialogHeader>
 
@@ -136,13 +158,35 @@ async function handleSave() {
         class="px-6 py-14 flex items-center justify-center gap-2 text-sm text-muted-foreground"
       >
         <Loader2 class="size-4 animate-spin" />
-        <span>Загрузка настроек...</span>
+        <span>{{ t('settings.loading') }}</span>
       </div>
 
       <div v-else class="px-6 py-5 flex flex-col gap-5 max-h-[68vh] overflow-y-auto track-scroll">
         <div class="flex flex-col gap-2">
           <span class="text-xs font-semibold text-foreground">
-            Аудиобэкенд
+            {{ t('settings.language') }}
+          </span>
+          <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-secondary p-1">
+            <button
+              v-for="option in languageOptions"
+              :key="option.value"
+              type="button"
+              :class="[
+                'h-8 rounded-md text-xs font-medium transition-colors cursor-pointer',
+                draft.language === option.value
+                  ? 'bg-card text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              ]"
+              @click="draft.language = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-semibold text-foreground">
+            {{ t('settings.audioBackend') }}
           </span>
           <div class="grid grid-cols-2 gap-1.5 rounded-lg bg-secondary p-1">
             <button
@@ -175,10 +219,10 @@ async function handleSave() {
         <div class="rounded-md bg-secondary/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-xs font-medium text-foreground">
-              Статус Soloist
+              {{ t('settings.soloistStatus') }}
             </p>
             <p class="text-[11px] text-muted-foreground truncate mt-0.5 tabular-nums">
-              {{ settingsStore.soloistInfo.version || settingsStore.soloistInfo.path || 'Бинарник не обнаружен' }}
+              {{ settingsStore.soloistInfo.version || settingsStore.soloistInfo.path || t('settings.soloistNotDetected') }}
             </p>
           </div>
           <span
@@ -199,7 +243,7 @@ async function handleSave() {
 
         <div class="flex flex-col gap-1.5">
           <label for="audio-device-select" class="text-xs font-semibold text-foreground">
-            Устройство вывода (macOS)
+            {{ audioDeviceLabel }}
           </label>
           <select
             id="audio-device-select"
@@ -207,7 +251,7 @@ async function handleSave() {
             class="w-full h-9 rounded-md bg-secondary border border-input px-3 text-sm text-foreground outline-none cursor-pointer"
           >
             <option value="">
-              Системное по умолчанию
+              {{ t('settings.audioDeviceDefault') }}
             </option>
             <option
               v-for="device in availableAudioDevices"
@@ -222,15 +266,15 @@ async function handleSave() {
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
             <p class="text-xs font-semibold text-foreground">
-              Эксклюзивный режим аудио
+              {{ t('settings.exclusiveAudio') }}
             </p>
             <p class="text-[11px] text-muted-foreground mt-0.5">
-              Прямой вывод CoreAudio без системного микшера
+              {{ exclusiveAudioDesc }}
             </p>
           </div>
           <SwitchRoot
             v-model="draft.exclusiveAudio"
-            aria-label="Эксклюзивный режим аудио"
+            :aria-label="t('settings.exclusiveAudio')"
             class="w-10 h-6 rounded-full bg-secondary data-[state=checked]:bg-primary transition-colors relative shrink-0 cursor-pointer"
           >
             <SwitchThumb class="block size-4 rounded-full bg-foreground translate-x-1 data-[state=checked]:translate-x-5 transition-transform" />
@@ -239,7 +283,7 @@ async function handleSave() {
 
         <div class="flex flex-col gap-2">
           <span class="text-xs font-semibold text-foreground">
-            Нормализация громкости
+            {{ t('settings.volumeNormalization') }}
           </span>
           <div class="grid grid-cols-5 gap-1.5 rounded-lg bg-secondary p-1">
             <button
@@ -262,7 +306,7 @@ async function handleSave() {
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-foreground">
-              Начальная громкость
+              {{ t('settings.initialVolume') }}
             </span>
             <span class="text-xs text-muted-foreground tabular-nums">
               {{ draft.initialVolume }}%
@@ -280,10 +324,10 @@ async function handleSave() {
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-foreground">
-              Качество обложек
+              {{ t('settings.coverQuality') }}
             </span>
             <span class="text-[11px] text-muted-foreground">
-              Экономит RAM и текстурную память
+              {{ t('settings.coverQualityDesc') }}
             </span>
           </div>
           <div class="grid grid-cols-3 gap-1.5 rounded-lg bg-secondary p-1">
@@ -306,13 +350,13 @@ async function handleSave() {
 
         <div class="flex flex-col gap-1.5">
           <label for="soloist-path-input" class="text-xs font-semibold text-foreground">
-            Путь к Soloist
+            {{ t('settings.soloistPath') }}
           </label>
           <input
             id="soloist-path-input"
             v-model="draft.soloistPath"
             type="text"
-            placeholder="Автопоиск в PATH"
+            :placeholder="soloistPathPlaceholder"
             class="w-full h-9 rounded-md bg-secondary border border-input px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none"
           >
         </div>
@@ -325,7 +369,7 @@ async function handleSave() {
           :disabled="settingsStore.saving"
           @click="emit('update:open', false)"
         >
-          Отмена
+          {{ t('common.cancel') }}
         </Button>
         <Button
           type="button"
@@ -333,7 +377,7 @@ async function handleSave() {
           @click="handleSave"
         >
           <Loader2 v-if="settingsStore.saving" class="size-4 animate-spin" />
-          <span>Сохранить</span>
+          <span>{{ t('common.save') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

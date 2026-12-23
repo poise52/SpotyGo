@@ -49,6 +49,7 @@ export class AppSettings {
     "soloistPath": string;
     "imageSize": string;
     "audioBackend": string;
+    "language": string;
 
     /** Creates a new AppSettings instance. */
     constructor($$source: Partial<AppSettings> = {}) {
@@ -72,6 +73,9 @@ export class AppSettings {
         }
         if (!("audioBackend" in $$source)) {
             this["audioBackend"] = "";
+        }
+        if (!("language" in $$source)) {
+            this["language"] = "";
         }
 
         Object.assign(this, $$source);

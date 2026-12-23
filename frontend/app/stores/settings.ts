@@ -1,7 +1,27 @@
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import * as SettingsService from '~/bindings/spotygo/internal/service/settingsservice'
+import * as SystemService from '~/bindings/spotygo/internal/service/systemservice'
 import { AppSettings, SoloistInfo } from '~/bindings/spotygo/internal/domain/models'
+import { resolveLocale, translate } from '~/composables/useI18n'
+
+export type Platform = 'darwin' | 'windows' | 'linux'
+
+function normalizePlatform(raw?: string): Platform | null {
+  const val = raw?.toLowerCase() ?? ''
+  if (val === 'darwin' || val.includes('mac')) return 'darwin'
+  if (val === 'windows' || val.includes('win')) return 'windows'
+  if (val === 'linux') return 'linux'
+  return null
+}
+
+function detectFallbackPlatform(): Platform {
+  if (typeof navigator !== 'undefined') {
+    const detected = normalizePlatform(navigator.platform) ?? normalizePlatform(navigator.userAgent)
+    if (detected) return detected
+  }
+  return 'darwin'
+}
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<AppSettings>(
@@ -13,6 +33,7 @@ export const useSettingsStore = defineStore('settings', () => {
       soloistPath: '',
       imageSize: 'medium',
       audioBackend: 'soloist',
+      language: 'auto',
     }),
   )
   const soloistInfo = ref<SoloistInfo>(
@@ -24,8 +45,27 @@ export const useSettingsStore = defineStore('settings', () => {
       audioDevices: [],
     }),
   )
+  const platform = ref<Platform>(detectFallbackPlatform())
+  const platformLoaded = ref(false)
   const loading = ref(false)
   const saving = ref(false)
+
+  const isMac = computed(() => platform.value === 'darwin')
+  const isWindows = computed(() => platform.value === 'windows')
+
+  async function loadPlatform() {
+    if (platformLoaded.value) return
+    try {
+      const raw = await SystemService.GetPlatform()
+      const normalized = normalizePlatform(raw)
+      if (normalized) {
+        platform.value = normalized
+      }
+      platformLoaded.value = true
+    } catch {
+      platform.value = detectFallbackPlatform()
+    }
+  }
 
   async function load() {
     loading.value = true
@@ -33,11 +73,16 @@ export const useSettingsStore = defineStore('settings', () => {
       const [loadedSettings, info] = await Promise.all([
         SettingsService.GetSettings(),
         SettingsService.GetSoloistInfo(),
+        loadPlatform(),
       ])
       settings.value = loadedSettings
       soloistInfo.value = info
     } catch (err) {
-      toast.error(`Не удалось загрузить настройки: ${String(err)}`)
+      toast.error(
+        translate(resolveLocale(settings.value.language), 'toast.loadSettingsFailed', {
+          err: String(err),
+        }),
+      )
     } finally {
       loading.value = false
     }
@@ -54,6 +99,7 @@ export const useSettingsStore = defineStore('settings', () => {
         soloistPath: next.soloistPath,
         imageSize: next.imageSize,
         audioBackend: next.audioBackend,
+        language: next.language || 'auto',
       })
       settings.value = await SettingsService.SaveSettings(payload)
       try {
@@ -61,10 +107,14 @@ export const useSettingsStore = defineStore('settings', () => {
       } catch {
         void 0
       }
-      toast.success('Настройки сохранены')
+      toast.success(translate(resolveLocale(settings.value.language), 'toast.settingsSaved'))
       return true
     } catch (err) {
-      toast.error(`Не удалось сохранить настройки: ${String(err)}`)
+      toast.error(
+        translate(resolveLocale(settings.value.language), 'toast.saveSettingsFailed', {
+          err: String(err),
+        }),
+      )
       return false
     } finally {
       saving.value = false
@@ -74,8 +124,12 @@ export const useSettingsStore = defineStore('settings', () => {
   return {
     settings,
     soloistInfo,
+    platform,
+    isMac,
+    isWindows,
     loading,
     saving,
+    loadPlatform,
     load,
     save,
   }

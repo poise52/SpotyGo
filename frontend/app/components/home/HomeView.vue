@@ -7,23 +7,27 @@ import { formatArtists } from '~/utils/format'
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
+const settingsStore = useSettingsStore()
+const { t, formatTrackCount } = useI18n()
 
 type QuickTile =
   | { key: string, kind: 'liked', title: string, imageUrl: string }
   | { key: string, kind: 'playlist', title: string, imageUrl: string, playlist: Playlist }
   | { key: string, kind: 'album', title: string, imageUrl: string, album: Album }
 
+const shortcutHint = computed(() => (settingsStore.isMac ? '⌘K' : 'Ctrl+K'))
+
 const greeting = computed(() => {
   const hour = new Date().getHours()
-  if (hour < 6) return 'Доброй ночи'
-  if (hour < 12) return 'Доброе утро'
-  if (hour < 18) return 'Добрый день'
-  return 'Добрый вечер'
+  if (hour < 6) return t('home.greetingNight')
+  if (hour < 12) return t('home.greetingMorning')
+  if (hour < 18) return t('home.greetingAfternoon')
+  return t('home.greetingEvening')
 })
 
 const quickTiles = computed<QuickTile[]>(() => {
   const tiles: QuickTile[] = [
-    { key: 'liked', kind: 'liked', title: 'Любимые треки', imageUrl: '' },
+    { key: 'liked', kind: 'liked', title: t('common.likedTracks'), imageUrl: '' },
   ]
   for (const playlist of libraryStore.playlists) {
     if (tiles.length >= 8) break
@@ -140,7 +144,7 @@ function isLiked(uri: string): boolean {
 
               <button
                 type="button"
-                aria-label="Воспроизвести"
+                :aria-label="t('common.play')"
                 class="size-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2.5 opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 focus-visible:scale-100 hover:scale-[1.04] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
                 @click.stop="playTile(tile)"
               >
@@ -152,7 +156,7 @@ function isLiked(uri: string): boolean {
 
         <section v-if="shelfRecent.length > 0" class="flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
-            Недавно прослушано
+            {{ t('home.recentlyPlayed') }}
           </h2>
 
           <div class="flex gap-4 overflow-x-auto track-scroll pb-2">
@@ -183,7 +187,7 @@ function isLiked(uri: string): boolean {
 
                   <button
                     type="button"
-                    aria-label="Воспроизвести трек"
+                    :aria-label="t('common.playTrack')"
                     class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
                     @click.stop="playRecent(track)"
                   >
@@ -218,7 +222,7 @@ function isLiked(uri: string): boolean {
 
         <section v-if="shelfPlaylists.length > 0" class="flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
-            Твои плейлисты
+            {{ t('home.yourPlaylists') }}
           </h2>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
@@ -246,7 +250,7 @@ function isLiked(uri: string): boolean {
 
                 <button
                   type="button"
-                  aria-label="Воспроизвести плейлист"
+                  :aria-label="t('common.playPlaylist')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
                   @click.stop="playerStore.play('', playlist.uri)"
                 >
@@ -259,7 +263,7 @@ function isLiked(uri: string): boolean {
                   {{ playlist.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
-                  {{ playlist.trackCount }} треков
+                  {{ formatTrackCount(playlist.trackCount) }}
                 </p>
               </div>
             </div>
@@ -268,7 +272,7 @@ function isLiked(uri: string): boolean {
 
         <section v-if="shelfAlbums.length > 0" class="flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
-            Сохранённые альбомы
+            {{ t('home.savedAlbums') }}
           </h2>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
@@ -296,7 +300,7 @@ function isLiked(uri: string): boolean {
 
                 <button
                   type="button"
-                  aria-label="Воспроизвести альбом"
+                  :aria-label="t('common.playAlbum')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
                   @click.stop="playerStore.play('', album.uri)"
                 >
@@ -319,7 +323,7 @@ function isLiked(uri: string): boolean {
 
         <section v-if="shelfArtists.length > 0" class="flex flex-col gap-3">
           <h2 class="font-heading text-xl font-bold tracking-tight text-foreground">
-            Любимые исполнители
+            {{ t('home.favoriteArtists') }}
           </h2>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
@@ -349,7 +353,7 @@ function isLiked(uri: string): boolean {
 
                 <button
                   type="button"
-                  aria-label="Воспроизвести треки исполнителя"
+                  :aria-label="t('common.playArtist')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-1 bottom-1 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
                   @click.stop="playerStore.play('', artist.uri)"
                 >
@@ -362,7 +366,7 @@ function isLiked(uri: string): boolean {
                   {{ artist.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate mt-0.5">
-                  Исполнитель
+                  {{ t('common.artist') }}
                 </p>
               </div>
             </div>
@@ -375,7 +379,7 @@ function isLiked(uri: string): boolean {
         >
           <Music2 class="size-9 opacity-50" />
           <p class="text-sm">
-            Медиатека пока пуста — найди музыку через ⌘K
+            {{ t('home.emptyHint', { shortcut: shortcutHint }) }}
           </p>
         </div>
       </div>

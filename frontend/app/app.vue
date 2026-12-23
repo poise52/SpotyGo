@@ -19,9 +19,20 @@ const authStore = useAuthStore()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 const settingsStore = useSettingsStore()
+const { locale, t } = useI18n()
 
 const searchOpen = ref(false)
 const settingsOpen = ref(false)
+
+watch(
+  locale,
+  (next) => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = next
+    }
+  },
+  { immediate: true },
+)
 
 useWailsEvent<AuthStatus>('auth:changed', (status) => {
   authStore.setStatus(status)
@@ -36,7 +47,7 @@ useWailsEvent<PlayerState>('player:state', (state) => {
 })
 
 useWailsEvent<AppErrorPayload>('app:error', (err) => {
-  toast.error(err?.message || 'Ошибка Spotify')
+  toast.error(err?.message || t('common.errorSpotify'))
 })
 
 watch(
@@ -90,7 +101,7 @@ function handleKeydown(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
-  await Promise.all([authStore.init(), playerStore.init()])
+  await Promise.all([authStore.init(), playerStore.init(), settingsStore.load()])
 })
 
 onUnmounted(() => {

@@ -7,13 +7,14 @@ import type { SidebarFilter } from '~/stores/library'
 import { formatArtists } from '~/utils/format'
 
 const libraryStore = useLibraryStore()
+const { t, formatTrackCount } = useI18n()
 
-const filterTabs: Array<{ id: SidebarFilter, label: string }> = [
-  { id: 'all', label: 'Все' },
-  { id: 'playlists', label: 'Плейлисты' },
-  { id: 'albums', label: 'Альбомы' },
-  { id: 'artists', label: 'Артисты' },
-]
+const filterTabs = computed<Array<{ id: SidebarFilter, label: string }>>(() => [
+  { id: 'all', label: t('sidebar.filterAll') },
+  { id: 'playlists', label: t('sidebar.filterPlaylists') },
+  { id: 'albums', label: t('sidebar.filterAlbums') },
+  { id: 'artists', label: t('sidebar.filterArtists') },
+])
 
 const showLiked = computed(() =>
   libraryStore.sidebarFilter === 'all' || libraryStore.sidebarFilter === 'playlists',
@@ -48,10 +49,10 @@ const isEmptyVisible = computed(() => {
 })
 
 const emptyLabel = computed(() => {
-  if (libraryStore.sidebarFilter === 'playlists') return 'Плейлисты не найдены'
-  if (libraryStore.sidebarFilter === 'albums') return 'Альбомы не найдены'
-  if (libraryStore.sidebarFilter === 'artists') return 'Артисты не найдены'
-  return 'Медиатека пуста'
+  if (libraryStore.sidebarFilter === 'playlists') return t('sidebar.emptyPlaylists')
+  if (libraryStore.sidebarFilter === 'albums') return t('sidebar.emptyAlbums')
+  if (libraryStore.sidebarFilter === 'artists') return t('sidebar.emptyArtists')
+  return t('sidebar.emptyAll')
 })
 </script>
 
@@ -61,7 +62,7 @@ const emptyLabel = computed(() => {
       <div class="flex items-center gap-2 text-muted-foreground">
         <ListMusic class="size-4 shrink-0" />
         <h2 class="font-heading text-sm font-semibold">
-          Медиатека
+          {{ t('sidebar.title') }}
         </h2>
       </div>
       <span
@@ -72,7 +73,7 @@ const emptyLabel = computed(() => {
       </span>
     </div>
 
-    <div class="px-3 pb-2.5 flex flex-wrap gap-1.5 shrink-0" role="tablist" aria-label="Фильтр медиатеки">
+    <div class="px-3 pb-2.5 flex flex-wrap gap-1.5 shrink-0" role="tablist" :aria-label="t('sidebar.filterAria')">
       <button
         v-for="tab in filterTabs"
         :key="tab.id"
@@ -109,10 +110,10 @@ const emptyLabel = computed(() => {
             </div>
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium truncate">
-                Любимые треки
+                {{ t('common.likedTracks') }}
               </p>
               <p class="text-xs text-muted-foreground truncate">
-                Коллекция
+                {{ t('common.collection') }}
               </p>
             </div>
           </button>
@@ -168,7 +169,7 @@ const emptyLabel = computed(() => {
                   {{ playlist.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate tabular-nums">
-                  Плейлист · {{ playlist.trackCount }} треков
+                  {{ t('sidebar.playlistMeta', { count: formatTrackCount(playlist.trackCount) }) }}
                 </p>
               </div>
             </button>
@@ -207,7 +208,7 @@ const emptyLabel = computed(() => {
                   {{ album.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate tabular-nums">
-                  Альбом · {{ formatArtists(album.artists) }}
+                  {{ t('sidebar.albumMeta', { artists: formatArtists(album.artists) }) }}
                 </p>
               </div>
             </button>
@@ -246,7 +247,7 @@ const emptyLabel = computed(() => {
                   {{ artist.name }}
                 </p>
                 <p class="text-xs text-muted-foreground truncate">
-                  Исполнитель
+                  {{ t('common.artist') }}
                 </p>
               </div>
             </button>

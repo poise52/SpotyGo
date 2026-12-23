@@ -88,6 +88,10 @@ func Run(embeddedAssets fs.FS) error {
 			prev.InitialVolume != next.InitialVolume ||
 			prev.SoloistPath != next.SoloistPath
 
+		if !audioChanged && prev.ImageSize == next.ImageSize {
+			return nil
+		}
+
 		if next.AudioBackend == "go-librespot" {
 			if err := soloistEngine.Close(); err != nil {
 				logger.Warn("soloist shutdown error", "error", err)

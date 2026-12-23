@@ -21,6 +21,7 @@ const emit = defineEmits<{
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
+const { t } = useI18n()
 
 const query = ref('')
 const loading = ref(false)
@@ -72,7 +73,7 @@ watch(query, (next) => {
       results.value = res
     } catch (err) {
       if (seq === requestSeq) {
-        toast.error(`Ошибка поиска: ${String(err)}`)
+        toast.error(t('toast.searchError', { err: String(err) }))
       }
     } finally {
       if (seq === requestSeq) {
@@ -115,8 +116,8 @@ function openFullSearch() {
 <template>
   <CommandDialog
     :open="open"
-    title="Поиск музыки"
-    description="Поиск треков, альбомов и исполнителей в Spotify"
+    :title="t('search.commandTitle')"
+    :description="t('search.commandDescription')"
     @update:open="emit('update:open', $event)"
   >
     <div class="flex h-11 items-center gap-2.5 border-b border-border px-3.5">
@@ -125,7 +126,7 @@ function openFullSearch() {
         v-model="query"
         type="text"
         autofocus
-        placeholder="Треки, альбомы, исполнители..."
+        :placeholder="t('search.commandPlaceholder')"
         class="h-10 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-hidden focus-visible:shadow-none"
         @keydown.enter.prevent="openFullSearch"
       >
@@ -137,25 +138,25 @@ function openFullSearch() {
         v-if="!trimmedQuery"
         class="py-10 px-4 text-center text-sm text-muted-foreground"
       >
-        Введи название трека, альбома или исполнителя
+        {{ t('search.commandPrompt') }}
       </div>
 
       <div
         v-else-if="loading && !hasResults"
         class="py-10 px-4 text-center text-sm text-muted-foreground"
       >
-        Поиск...
+        {{ t('search.searching') }}
       </div>
 
       <div
         v-else-if="!loading && !hasResults"
         class="py-10 px-4 text-center text-sm text-muted-foreground"
       >
-        Ничего не найдено
+        {{ t('search.noResults') }}
       </div>
 
       <template v-else-if="results">
-        <CommandGroup v-if="results.tracks.length > 0" heading="Треки">
+        <CommandGroup v-if="results.tracks.length > 0" :heading="t('search.tracks')">
           <CommandItem
             v-for="track in results.tracks"
             :key="track.uri"
@@ -188,7 +189,7 @@ function openFullSearch() {
 
             <button
               type="button"
-              aria-label="Добавить в очередь"
+              :aria-label="t('tracklist.addToQueue')"
               class="size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0 cursor-pointer"
               @click.stop="playerStore.addToQueue(track.uri)"
             >
@@ -203,7 +204,7 @@ function openFullSearch() {
 
         <CommandSeparator v-if="results.tracks.length > 0 && results.albums.length > 0" />
 
-        <CommandGroup v-if="results.albums.length > 0" heading="Альбомы">
+        <CommandGroup v-if="results.albums.length > 0" :heading="t('search.albums')">
           <CommandItem
             v-for="album in results.albums"
             :key="album.uri"
@@ -241,7 +242,7 @@ function openFullSearch() {
           v-if="(results.tracks.length > 0 || results.albums.length > 0) && results.artists.length > 0"
         />
 
-        <CommandGroup v-if="results.artists.length > 0" heading="Исполнители">
+        <CommandGroup v-if="results.artists.length > 0" :heading="t('search.artists')">
           <CommandItem
             v-for="artist in results.artists"
             :key="artist.uri"
@@ -268,7 +269,7 @@ function openFullSearch() {
                 {{ artist.name }}
               </p>
               <p class="text-xs text-muted-foreground truncate">
-                Исполнитель
+                {{ t('common.artist') }}
               </p>
             </div>
           </CommandItem>
@@ -285,7 +286,7 @@ function openFullSearch() {
         class="w-full h-9 px-3 rounded-md flex items-center justify-between gap-2 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
         @click="openFullSearch"
       >
-        <span class="truncate">Показать все результаты для «{{ trimmedQuery }}»</span>
+        <span class="truncate">{{ t('search.showAllResults', { query: trimmedQuery }) }}</span>
         <ArrowRight class="size-3.5 shrink-0 text-muted-foreground" />
       </button>
     </div>

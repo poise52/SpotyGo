@@ -25,6 +25,10 @@ func NewSystemService(appName, version string) *SystemService {
 	}
 }
 
+func (s *SystemService) GetPlatform() string {
+	return runtime.GOOS
+}
+
 func (s *SystemService) Ping(name string) PingResponse {
 	if name == "" {
 		name = "SpotyGo"

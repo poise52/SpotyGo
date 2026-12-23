@@ -33,6 +33,7 @@ function trackRadioContextUri(track: Track): string {
 }
 
 export const useLibraryStore = defineStore('library', () => {
+  const { t } = useI18n()
   const playlists = ref<Playlist[]>([])
   const albums = ref<Album[]>([])
   const artists = ref<Artist[]>([])
@@ -137,7 +138,7 @@ export const useLibraryStore = defineStore('library', () => {
     try {
       playlists.value = await LibraryService.GetPlaylists(0, 50)
     } catch (err) {
-      toast.error(`Не удалось загрузить плейлисты: ${String(err)}`)
+      toast.error(t('toast.loadPlaylistsFailed', { err: String(err) }))
     } finally {
       loadingPlaylists.value = false
     }
@@ -148,7 +149,7 @@ export const useLibraryStore = defineStore('library', () => {
     try {
       albums.value = await LibraryService.GetLibraryAlbums(0, 50)
     } catch (err) {
-      toast.error(`Не удалось загрузить альбомы: ${String(err)}`)
+      toast.error(t('toast.loadAlbumsFailed', { err: String(err) }))
     } finally {
       loadingAlbums.value = false
     }
@@ -159,7 +160,7 @@ export const useLibraryStore = defineStore('library', () => {
     try {
       artists.value = await LibraryService.GetLibraryArtists(0, 50)
     } catch (err) {
-      toast.error(`Не удалось загрузить артистов: ${String(err)}`)
+      toast.error(t('toast.loadArtistsFailed', { err: String(err) }))
     } finally {
       loadingArtists.value = false
     }
@@ -193,10 +194,10 @@ export const useLibraryStore = defineStore('library', () => {
     likedMap.value = { ...likedMap.value, [uri]: next }
     try {
       await LibraryService.SetLiked(uri, next)
-      toast.success(next ? 'Добавлено в любимые треки' : 'Удалено из любимых треков')
+      toast.success(next ? t('toast.likedAdded') : t('toast.likedRemoved'))
     } catch (err) {
       likedMap.value = { ...likedMap.value, [uri]: prev }
-      toast.error(`Не удалось обновить лайк: ${String(err)}`)
+      toast.error(t('toast.likedUpdateFailed', { err: String(err) }))
     }
   }
 
@@ -213,9 +214,9 @@ export const useLibraryStore = defineStore('library', () => {
     try {
       await LibraryService.AddTrackToPlaylist(playlistUri, trackUri)
       updatePlaylistTrackCount(playlistUri, 1)
-      toast.success('Трек добавлен в плейлист')
+      toast.success(t('toast.playlistTrackAdded'))
     } catch (err) {
-      toast.error(`Не удалось добавить в плейлист: ${String(err)}`)
+      toast.error(t('toast.playlistTrackAddFailed', { err: String(err) }))
     }
   }
 
@@ -231,9 +232,9 @@ export const useLibraryStore = defineStore('library', () => {
           totalTracks.value = Math.max(0, totalTracks.value - 1)
         }
       }
-      toast.success('Трек удалён из плейлиста')
+      toast.success(t('toast.playlistTrackRemoved'))
     } catch (err) {
-      toast.error(`Не удалось удалить из плейлиста: ${String(err)}`)
+      toast.error(t('toast.playlistTrackRemoveFailed', { err: String(err) }))
     }
   }
 
@@ -275,7 +276,7 @@ export const useLibraryStore = defineStore('library', () => {
       likedMap.value = merged
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(`Не удалось загрузить любимые треки: ${String(err)}`)
+        toast.error(t('toast.loadLikedFailed', { err: String(err) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -302,7 +303,7 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(page.items.map((t) => t.uri))
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(`Не удалось загрузить треки плейлиста: ${String(err)}`)
+        toast.error(t('toast.loadPlaylistTracksFailed', { err: String(err) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -329,7 +330,7 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(page.items.map((t) => t.uri))
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(`Не удалось загрузить треки альбома: ${String(err)}`)
+        toast.error(t('toast.loadAlbumTracksFailed', { err: String(err) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -356,7 +357,7 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(page.items.map((t) => t.uri))
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(`Не удалось загрузить треки артиста: ${String(err)}`)
+        toast.error(t('toast.loadArtistTracksFailed', { err: String(err) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -383,7 +384,7 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(page.items.map((t) => t.uri))
     } catch (err) {
       if (seq === trackRequestSeq) {
-        toast.error(`Не удалось загрузить радио по треку: ${String(err)}`)
+        toast.error(t('toast.loadRadioFailed', { err: String(err) }))
       }
     } finally {
       if (seq === trackRequestSeq) {
@@ -414,7 +415,7 @@ export const useLibraryStore = defineStore('library', () => {
       void checkLiked(result.tracks.map((t) => t.uri))
     } catch (err) {
       if (seq === searchRequestSeq) {
-        toast.error(`Ошибка поиска: ${String(err)}`)
+        toast.error(t('toast.searchError', { err: String(err) }))
       }
     } finally {
       if (seq === searchRequestSeq) {

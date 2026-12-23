@@ -8,20 +8,26 @@ const emit = defineEmits<{
 
 const authStore = useAuthStore()
 const libraryStore = useLibraryStore()
+const settingsStore = useSettingsStore()
+const { t } = useI18n()
 
 const userLabel = computed(() => authStore.displayName)
 const userInitial = computed(() => userLabel.value.slice(0, 1).toUpperCase())
+const shortcutHint = computed(() => (settingsStore.isMac ? '⌘K' : 'Ctrl+K'))
 const searchPillText = computed(() => {
   if (libraryStore.activeView === 'search' && libraryStore.searchQuery) {
     return libraryStore.searchQuery
   }
-  return 'Что хочешь включить?'
+  return t('topbar.searchPlaceholder')
 })
 </script>
 
 <template>
   <header
-    class="h-12 shrink-0 flex items-center justify-between gap-3 px-3 pl-[88px] select-none"
+    :class="[
+      'h-12 shrink-0 flex items-center justify-between gap-3 pr-3 select-none',
+      settingsStore.isMac ? 'pl-[88px]' : 'pl-3',
+    ]"
     style="--wails-draggable: drag"
   >
     <div
@@ -30,7 +36,7 @@ const searchPillText = computed(() => {
     >
       <button
         type="button"
-        aria-label="Назад"
+        :aria-label="t('topbar.back')"
         :disabled="!libraryStore.canGoBack"
         class="size-8 rounded-full bg-card hover:bg-secondary flex items-center justify-center text-foreground transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
         @click="libraryStore.goBack()"
@@ -40,7 +46,7 @@ const searchPillText = computed(() => {
 
       <button
         type="button"
-        aria-label="Вперёд"
+        :aria-label="t('topbar.forward')"
         :disabled="!libraryStore.canGoForward"
         class="size-8 rounded-full bg-card hover:bg-secondary flex items-center justify-center text-foreground transition-colors disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
         @click="libraryStore.goForward()"
@@ -50,7 +56,7 @@ const searchPillText = computed(() => {
 
       <button
         type="button"
-        aria-label="Главная"
+        :aria-label="t('topbar.home')"
         :class="[
           'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ml-1',
           libraryStore.activeView === 'home'
@@ -66,7 +72,7 @@ const searchPillText = computed(() => {
     <button
       type="button"
       style="--wails-draggable: no-drag"
-      aria-label="Открыть поиск"
+      :aria-label="t('topbar.openSearch')"
       class="w-[360px] max-w-[44vw] h-9 rounded-full bg-card hover:bg-secondary border border-border/80 px-3.5 flex items-center justify-between gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
       @click="emit('openSearch')"
     >
@@ -77,7 +83,7 @@ const searchPillText = computed(() => {
         </span>
       </span>
       <kbd class="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
-        ⌘K
+        {{ shortcutHint }}
       </kbd>
     </button>
 
@@ -96,7 +102,7 @@ const searchPillText = computed(() => {
 
       <button
         type="button"
-        aria-label="Настройки"
+        :aria-label="t('topbar.settings')"
         class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer shrink-0"
         @click="emit('openSettings')"
       >
@@ -105,7 +111,7 @@ const searchPillText = computed(() => {
 
       <button
         type="button"
-        aria-label="Выйти из аккаунта"
+        :aria-label="t('topbar.logout')"
         class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer shrink-0"
         @click="authStore.logout()"
       >

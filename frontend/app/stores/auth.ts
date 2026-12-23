@@ -5,6 +5,7 @@ import { AuthStatus } from '~/bindings/spotygo/internal/domain/models'
 import type { DeviceAuthInfo } from '~/types/events'
 
 export const useAuthStore = defineStore('auth', () => {
+  const { t } = useI18n()
   const status = ref<AuthStatus>(new AuthStatus())
   const authCode = ref<DeviceAuthInfo | null>(null)
   const loading = ref(false)
@@ -21,7 +22,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       status.value = await AuthService.GetStatus()
     } catch (err) {
-      toast.error(`Не удалось проверить сессию: ${String(err)}`)
+      toast.error(t('toast.sessionCheckFailed', { err: String(err) }))
     }
   }
 
@@ -31,7 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (next.authenticated) {
       authCode.value = null
       if (!wasAuth) {
-        toast.success(`Вход выполнен: ${displayName.value}`)
+        toast.success(t('toast.signedIn', { name: displayName.value }))
       }
     }
   }
@@ -48,7 +49,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await AuthService.StartDeviceAuth()
     } catch (err) {
-      toast.error(`Ошибка авторизации: ${String(err)}`)
+      toast.error(t('toast.authError', { err: String(err) }))
     } finally {
       loading.value = false
     }
@@ -58,9 +59,9 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     try {
       await AuthService.StartZeroconf()
-      toast.info('Ожидание Spotify Connect — выбери «SpotyGo» в приложении Spotify')
+      toast.info(t('toast.zeroconfWaiting'))
     } catch (err) {
-      toast.error(`Ошибка Zeroconf: ${String(err)}`)
+      toast.error(t('toast.zeroconfError', { err: String(err) }))
     } finally {
       loading.value = false
     }
@@ -70,7 +71,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await AuthService.OpenExternalURL(url)
     } catch (err) {
-      toast.error(`Не удалось открыть браузер: ${String(err)}`)
+      toast.error(t('toast.openBrowserFailed', { err: String(err) }))
     }
   }
 
@@ -79,9 +80,9 @@ export const useAuthStore = defineStore('auth', () => {
       await AuthService.Logout()
       status.value = new AuthStatus()
       authCode.value = null
-      toast.info('Вы вышли из аккаунта')
+      toast.info(t('toast.signedOut'))
     } catch (err) {
-      toast.error(`Ошибка выхода: ${String(err)}`)
+      toast.error(t('toast.logoutError', { err: String(err) }))
     }
   }
 

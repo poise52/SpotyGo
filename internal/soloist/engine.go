@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -153,7 +154,10 @@ func (e *Engine) Info() domain.SoloistInfo {
 	customPath := e.settings.SoloistPath
 	e.mu.RUnlock()
 
-	devices := listCoreAudioOutputDevices()
+	deviceCtx, deviceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	devices := listAudioDevices(deviceCtx)
+	deviceCancel()
+
 	binPath, err := findSoloistBinary(customPath)
 	if err != nil {
 		return domain.SoloistInfo{
@@ -529,7 +533,11 @@ func (e *Engine) Close() error {
 			defer close(waitCh)
 			_ = cmd.Wait()
 		}()
-		_ = cmd.Process.Signal(os.Interrupt)
+		if runtime.GOOS == "windows" {
+			_ = cmd.Process.Kill()
+		} else if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			_ = cmd.Process.Kill()
+		}
 		select {
 		case <-waitCh:
 		case <-time.After(1500 * time.Millisecond):
@@ -603,21 +611,43 @@ func findSoloistBinary(customPath string) (string, error) {
 			return envBin, nil
 		}
 	}
-	if path, err := exec.LookPath("soloist"); err == nil {
+
+	binName := "soloist"
+	if runtime.GOOS == "windows" {
+		binName = "soloist.exe"
+	}
+
+	if path, err := exec.LookPath(binName); err == nil {
 		return path, nil
 	}
-	home, _ := os.UserHomeDir()
-	candidates := []string{
-		filepath.Join(home, ".local", "bin", "soloist"),
-		"/usr/local/bin/soloist",
-		"./soloist",
+
+	candidates := make([]string, 0, 6)
+	if exePath, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exePath), binName))
 	}
+
+	home, _ := os.UserHomeDir()
+	if runtime.GOOS == "windows" {
+		if localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localAppData != "" {
+			candidates = append(candidates, filepath.Join(localAppData, "SpotyGo", binName))
+		}
+		if home != "" {
+			candidates = append(candidates, filepath.Join(home, ".local", "bin", binName))
+		}
+	} else {
+		if home != "" {
+			candidates = append(candidates, filepath.Join(home, ".local", "bin", binName))
+		}
+		candidates = append(candidates, "/usr/local/bin/"+binName)
+	}
+	candidates = append(candidates, "."+string(os.PathSeparator)+binName)
+
 	for _, c := range candidates {
 		if isRegularFile(c) {
 			return c, nil
 		}
 	}
-	return "", errors.New("soloist binary not found (put it in ~/.local/bin/soloist or set SPOTYGO_SOLOIST_BIN)")
+	return "", fmt.Errorf("soloist binary not found (place %s in PATH, ~/.local/bin, or set SPOTYGO_SOLOIST_BIN)", binName)
 }
 
 func isRegularFile(path string) bool {
@@ -646,47 +676,6 @@ func parseSoloistExpiry(version string) int {
 		}
 	}
 	return -1
-}
-
-type spAudioReport struct {
-	SPAudioDataType []struct {
-		Items []struct {
-			Name   string `json:"_name"`
-			Output int    `json:"coreaudio_device_output"`
-		} `json:"_items"`
-	} `json:"SPAudioDataType"`
-}
-
-func listCoreAudioOutputDevices() []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	out, err := exec.CommandContext(ctx, "system_profiler", "SPAudioDataType", "-json").Output()
-	if err != nil {
-		return []string{}
-	}
-
-	var report spAudioReport
-	if err := json.Unmarshal(out, &report); err != nil {
-		return []string{}
-	}
-
-	seen := make(map[string]struct{})
-	devices := make([]string, 0)
-	for _, section := range report.SPAudioDataType {
-		for _, item := range section.Items {
-			name := strings.TrimSpace(item.Name)
-			if item.Output <= 0 || name == "" {
-				continue
-			}
-			if _, exists := seen[name]; exists {
-				continue
-			}
-			seen[name] = struct{}{}
-			devices = append(devices, name)
-		}
-	}
-	return devices
 }
 
 func findFreePort() (int, error) {

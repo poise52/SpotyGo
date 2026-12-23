@@ -12,6 +12,7 @@ import {
 } from '~/bindings/spotygo/internal/domain/models'
 
 export const usePlayerStore = defineStore('player', () => {
+  const { t } = useI18n()
   const state = ref<PlayerState>(
     new PlayerState({
       status: PlaybackStatus.StatusStopped,
@@ -111,12 +112,10 @@ export const usePlayerStore = defineStore('player', () => {
     }
     try {
       await PlayerService.SetJamControl(allow)
-      toast.success(
-        allow ? 'Участники могут переключать треки' : 'Разрешено только добавление в очередь',
-      )
+      toast.success(allow ? t('toast.jamControlEnabled') : t('toast.jamControlQueueOnly'))
     } catch (err) {
       if (prev) jamInfo.value = prev
-      toast.error(`Не удалось изменить права в джеме: ${String(err)}`)
+      toast.error(t('toast.jamControlFailed', { err: String(err) }))
     }
   }
 
@@ -126,9 +125,9 @@ export const usePlayerStore = defineStore('player', () => {
       await PlayerService.EndOrLeaveJam()
       jamRequestSeq += 1
       jamInfo.value = null
-      toast.success(wasHost ? 'Джем завершён' : 'Вы вышли из джема')
+      toast.success(wasHost ? t('toast.jamEnded') : t('toast.jamLeft'))
     } catch (err) {
-      toast.error(`Не удалось покинуть джем: ${String(err)}`)
+      toast.error(t('toast.jamLeaveFailed', { err: String(err) }))
     }
   }
 
@@ -194,7 +193,7 @@ export const usePlayerStore = defineStore('player', () => {
         void loadContextQueue(nextContextUri, true)
       }
     } catch (err) {
-      toast.error(`Не удалось получить состояние плеера: ${String(err)}`)
+      toast.error(t('toast.playerStateFailed', { err: String(err) }))
     }
   }
 
@@ -214,7 +213,7 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       devices.value = await PlayerService.GetConnectDevices()
     } catch (err) {
-      toast.error(`Не удалось загрузить устройства: ${String(err)}`)
+      toast.error(t('toast.loadDevicesFailed', { err: String(err) }))
     } finally {
       loadingDevices.value = false
     }
@@ -224,10 +223,10 @@ export const usePlayerStore = defineStore('player', () => {
     if (!deviceId) return
     try {
       await PlayerService.TransferPlayback(deviceId)
-      toast.success('Воспроизведение переключено')
+      toast.success(t('toast.playbackTransferred'))
       await loadDevices()
     } catch (err) {
-      toast.error(`Не удалось переключить устройство: ${String(err)}`)
+      toast.error(t('toast.transferFailed', { err: String(err) }))
     }
   }
 
@@ -235,7 +234,7 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       await PlayerService.Play(uri, contextUri)
     } catch (err) {
-      toast.error(`Не удалось запустить трек: ${String(err)}`)
+      toast.error(t('toast.playFailed', { err: String(err) }))
     }
   }
 
@@ -315,9 +314,9 @@ export const usePlayerStore = defineStore('player', () => {
   async function addToQueue(trackUri: string) {
     try {
       await PlayerService.AddToQueue(trackUri)
-      toast.success('Трек добавлен в очередь')
+      toast.success(t('toast.addedToQueue'))
     } catch (err) {
-      toast.error(`Не удалось добавить в очередь: ${String(err)}`)
+      toast.error(t('toast.addToQueueFailed', { err: String(err) }))
     }
   }
 

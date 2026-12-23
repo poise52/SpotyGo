@@ -102,6 +102,13 @@ func NormalizeSettings(s domain.AppSettings) domain.AppSettings {
 		s.AudioBackend = "soloist"
 	}
 
+	switch strings.ToLower(strings.TrimSpace(s.Language)) {
+	case "auto", "en", "ru":
+		s.Language = strings.ToLower(strings.TrimSpace(s.Language))
+	default:
+		s.Language = "auto"
+	}
+
 	if s.InitialVolume < 0 {
 		s.InitialVolume = 0
 	}

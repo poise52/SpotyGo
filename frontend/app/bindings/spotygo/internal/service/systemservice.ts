@@ -9,6 +9,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function GetPlatform(): $CancellablePromise<string> {
+    return $Call.ByID(1148476981);
+}
+
 export function Ping(name: string): $CancellablePromise<$models.PingResponse> {
     return $Call.ByID(1933897842, name).then(($result: any) => {
         return $$createType0($result);

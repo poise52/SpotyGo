@@ -34,6 +34,7 @@ const props = defineProps<{
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
+const { t } = useI18n()
 
 const isLiked = computed(() => Boolean(props.track.uri && libraryStore.likedMap[props.track.uri]))
 const artistsWithUri = computed(() => (props.track.artists ?? []).filter((a): a is Artist => Boolean(a.uri)))
@@ -50,7 +51,7 @@ async function copyText(text: string, message: string) {
     await navigator.clipboard.writeText(text)
     toast.success(message)
   } catch {
-    toast.error('Не удалось скопировать в буфер обмена')
+    toast.error(t('common.copyFailed'))
   }
 }
 
@@ -81,7 +82,7 @@ function openSingleArtist() {
           <ContextMenuSubTrigger class="flex items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent data-[state=open]:bg-accent">
             <span class="flex items-center gap-2.5">
               <ListPlus class="size-4 text-muted-foreground shrink-0" />
-              <span>Добавить в плейлист</span>
+              <span>{{ t('menu.addToPlaylist') }}</span>
             </span>
             <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
           </ContextMenuSubTrigger>
@@ -95,7 +96,7 @@ function openSingleArtist() {
                 v-if="libraryStore.editablePlaylists.length === 0"
                 class="px-2.5 py-2 text-xs text-muted-foreground"
               >
-                Нет редактируемых плейлистов
+                {{ t('menu.noEditablePlaylists') }}
               </div>
               <ContextMenuItem
                 v-for="playlist in libraryStore.editablePlaylists"
@@ -114,7 +115,7 @@ function openSingleArtist() {
           @select="libraryStore.toggleLike(track.uri)"
         >
           <Heart :class="['size-4 shrink-0', isLiked ? 'text-primary fill-current' : 'text-muted-foreground']" />
-          <span>{{ isLiked ? 'Удалить из «Любимых треков»' : 'Добавить в «Любимые треки»' }}</span>
+          <span>{{ isLiked ? t('menu.removeFromLiked') : t('menu.addToLiked') }}</span>
         </ContextMenuItem>
 
         <ContextMenuItem
@@ -122,7 +123,7 @@ function openSingleArtist() {
           @select="playerStore.addToQueue(track.uri)"
         >
           <ListEnd class="size-4 text-muted-foreground shrink-0" />
-          <span>Добавить в очередь</span>
+          <span>{{ t('menu.addToQueue') }}</span>
         </ContextMenuItem>
 
         <ContextMenuItem
@@ -131,7 +132,7 @@ function openSingleArtist() {
           @select="removeFromCurrentPlaylist"
         >
           <Trash2 class="size-4 text-muted-foreground shrink-0" />
-          <span>Удалить из плейлиста</span>
+          <span>{{ t('menu.removeFromPlaylist') }}</span>
         </ContextMenuItem>
 
         <ContextMenuSeparator class="my-1 h-px bg-border" />
@@ -141,7 +142,7 @@ function openSingleArtist() {
           @select="libraryStore.openTrackRadio(track)"
         >
           <Radio class="size-4 text-muted-foreground shrink-0" />
-          <span>К радио по треку</span>
+          <span>{{ t('menu.goToTrackRadio') }}</span>
         </ContextMenuItem>
 
         <ContextMenuItem
@@ -150,14 +151,14 @@ function openSingleArtist() {
           @select="openSingleArtist"
         >
           <UserRound class="size-4 text-muted-foreground shrink-0" />
-          <span>К исполнителю</span>
+          <span>{{ t('menu.goToArtist') }}</span>
         </ContextMenuItem>
 
         <ContextMenuSub v-else-if="artistsWithUri.length > 1">
           <ContextMenuSubTrigger class="flex items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent data-[state=open]:bg-accent">
             <span class="flex items-center gap-2.5">
               <UserRound class="size-4 text-muted-foreground shrink-0" />
-              <span>К исполнителю</span>
+              <span>{{ t('menu.goToArtist') }}</span>
             </span>
             <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
           </ContextMenuSubTrigger>
@@ -185,7 +186,7 @@ function openSingleArtist() {
           @select="libraryStore.openAlbum(track.album)"
         >
           <Disc3 class="size-4 text-muted-foreground shrink-0" />
-          <span>К альбому</span>
+          <span>{{ t('menu.goToAlbum') }}</span>
         </ContextMenuItem>
 
         <ContextMenuSeparator class="my-1 h-px bg-border" />
@@ -194,7 +195,7 @@ function openSingleArtist() {
           <ContextMenuSubTrigger class="flex items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent data-[state=open]:bg-accent">
             <span class="flex items-center gap-2.5">
               <Share2 class="size-4 text-muted-foreground shrink-0" />
-              <span>Поделиться</span>
+              <span>{{ t('menu.share') }}</span>
             </span>
             <ChevronRight class="size-3.5 text-muted-foreground shrink-0" />
           </ContextMenuSubTrigger>
@@ -207,19 +208,19 @@ function openSingleArtist() {
               <ContextMenuItem
                 v-if="trackShareUrl"
                 class="flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent"
-                @select="copyText(trackShareUrl, 'Ссылка на трек скопирована')"
+                @select="copyText(trackShareUrl, t('menu.trackLinkCopied'))"
               >
                 <Copy class="size-4 text-muted-foreground shrink-0" />
-                <span>Скопировать ссылку на трек</span>
+                <span>{{ t('menu.copyTrackLink') }}</span>
               </ContextMenuItem>
 
               <ContextMenuItem
                 v-if="track.uri"
                 class="flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent"
-                @select="copyText(track.uri, 'Spotify URI скопирован')"
+                @select="copyText(track.uri, t('menu.spotifyUriCopied'))"
               >
                 <Link2 class="size-4 text-muted-foreground shrink-0" />
-                <span>Скопировать Spotify URI</span>
+                <span>{{ t('menu.copySpotifyUri') }}</span>
               </ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuPortal>

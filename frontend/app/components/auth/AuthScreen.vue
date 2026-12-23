@@ -3,6 +3,7 @@ import { Disc3, ExternalLink, Loader2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 
 const authStore = useAuthStore()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -11,7 +12,7 @@ const authStore = useAuthStore()
       class="h-11 w-full shrink-0 flex items-center justify-center text-xs font-medium text-muted-foreground select-none"
       style="--wails-draggable: drag"
     >
-      SpotyGo
+      {{ t('common.appName') }}
     </header>
 
     <main class="flex-1 flex items-center justify-center p-6">
@@ -22,10 +23,10 @@ const authStore = useAuthStore()
           </div>
           <div class="space-y-1">
             <h1 class="font-heading text-2xl font-extrabold tracking-tight text-foreground">
-              SpotyGo
+              {{ t('common.appName') }}
             </h1>
             <p class="text-sm text-muted-foreground">
-              Музыка без лишнего шума
+              {{ t('auth.subtitle') }}
             </p>
           </div>
         </div>
@@ -37,7 +38,7 @@ const authStore = useAuthStore()
             @click="authStore.loginDeviceAuth()"
           >
             <Loader2 v-if="authStore.loading" class="size-4 animate-spin" />
-            <span>Войти через Spotify</span>
+            <span>{{ t('auth.loginSpotify') }}</span>
           </Button>
 
           <Button
@@ -55,7 +56,7 @@ const authStore = useAuthStore()
           class="w-full rounded-md bg-secondary p-4 flex flex-col items-center gap-3"
         >
           <p class="text-xs text-muted-foreground">
-            Код подтверждения для входа
+            {{ t('auth.pairCodeTitle') }}
           </p>
           <span class="font-mono text-2xl font-bold tracking-[0.2em] text-foreground tabular-nums">
             {{ authStore.authCode.code }}
@@ -67,7 +68,7 @@ const authStore = useAuthStore()
             @click="authStore.openExternal(authStore.authCode.url)"
           >
             <ExternalLink class="size-3.5" />
-            <span>Открыть spotify.com/pair</span>
+            <span>{{ t('auth.openPair') }}</span>
           </Button>
         </div>
       </div>

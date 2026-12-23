@@ -118,6 +118,7 @@ type AppSettings struct {
 	SoloistPath         string `json:"soloistPath"`
 	ImageSize           string `json:"imageSize"`
 	AudioBackend        string `json:"audioBackend"`
+	Language            string `json:"language"`
 }
 
 type SoloistInfo struct {
@@ -134,6 +135,7 @@ func DefaultAppSettings() AppSettings {
 		InitialVolume:       50,
 		ImageSize:           "medium",
 		AudioBackend:        "soloist",
+		Language:            "auto",
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -173,7 +174,7 @@ func (e *Engine) startDaemon(credType string) error {
 	cfg := &daemon.Config{
 		DeviceName:            e.deviceName,
 		DeviceType:            "computer",
-		AudioBackend:          "audio-toolbox",
+		AudioBackend:          defaultAudioBackend(),
 		AudioDevice:           e.audioDevice,
 		Bitrate:               320,
 		VolumeSteps:           100,
@@ -399,5 +400,16 @@ func (e *Engine) emitDaemonError(err error) {
 		e.bus.Emit(domain.EventAppError, domain.NewAppError(domain.ErrCodeNetwork, "Сетевая ошибка Spotify", err))
 	default:
 		e.bus.Emit(domain.EventAppError, domain.NewAppError(domain.ErrCodeUnknown, err.Error(), err))
+	}
+}
+
+func defaultAudioBackend() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "audio-toolbox"
+	case "windows":
+		return "wasapi"
+	default:
+		return "pulseaudio"
 	}
 }

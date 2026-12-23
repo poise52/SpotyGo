@@ -23,6 +23,7 @@ type PanelTab = 'queue' | 'recent'
 
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
+const { t } = useI18n()
 
 const activeTab = ref<PanelTab>('queue')
 const inviteOpen = ref(false)
@@ -32,7 +33,7 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 const jamInfo = computed(() => playerStore.jamInfo)
 const jamTitle = computed(() => {
   const host = jamInfo.value?.hostName?.trim()
-  return host ? `Джем · ${host}` : 'Джем'
+  return host ? t('queue.jamHostedBy', { host }) : t('queue.jam')
 })
 const jamMembers = computed(() => jamInfo.value?.members ?? [])
 const jamJoinUrl = computed(() => jamInfo.value?.joinUrl?.trim() || '')
@@ -84,13 +85,13 @@ async function copyInviteUrl() {
   try {
     await navigator.clipboard.writeText(jamJoinUrl.value)
     copied.value = true
-    toast.success('Ссылка на джем скопирована')
+    toast.success(t('queue.linkCopied'))
     if (copiedTimer) clearTimeout(copiedTimer)
     copiedTimer = setTimeout(() => {
       copied.value = false
     }, 1800)
   } catch {
-    toast.error('Не удалось скопировать ссылку')
+    toast.error(t('queue.linkCopyError'))
   }
 }
 
@@ -102,7 +103,7 @@ function onJamControlChange(next: boolean) {
 <template>
   <aside class="w-[296px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
     <div class="px-3 flex items-center justify-between gap-2 shrink-0 border-b border-border/60 h-11">
-      <div class="flex items-center gap-1 min-w-0 h-full" role="tablist" aria-label="Панель очереди">
+      <div class="flex items-center gap-1 min-w-0 h-full" role="tablist" :aria-label="t('queue.panelAria')">
         <button
           type="button"
           role="tab"
@@ -115,7 +116,7 @@ function onJamControlChange(next: boolean) {
           ]"
           @click="activeTab = 'queue'"
         >
-          Очередь
+          {{ t('queue.tabQueue') }}
         </button>
 
         <button
@@ -130,13 +131,13 @@ function onJamControlChange(next: boolean) {
           ]"
           @click="activeTab = 'recent'"
         >
-          Недавно прослушано
+          {{ t('queue.tabRecent') }}
         </button>
       </div>
 
       <button
         type="button"
-        aria-label="Закрыть очередь"
+        :aria-label="t('queue.close')"
         class="size-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
         @click="playerStore.toggleQueue()"
       >
@@ -156,8 +157,8 @@ function onJamControlChange(next: boolean) {
                 {{ jamTitle }}
               </p>
               <p class="text-[11px] text-muted-foreground tabular-nums">
-                <span v-if="jamMembers.length > 0">Участников: {{ jamMembers.length }}</span>
-                <span v-else>Сессия активна</span>
+                <span v-if="jamMembers.length > 0">{{ t('queue.jamMembers', { count: jamMembers.length }) }}</span>
+                <span v-else>{{ t('queue.jamActiveSession') }}</span>
               </p>
             </div>
 
@@ -194,7 +195,7 @@ function onJamControlChange(next: boolean) {
               @click="inviteOpen = !inviteOpen"
             >
               <UserPlus class="size-3.5 shrink-0" />
-              <span>Пригласить</span>
+              <span>{{ t('queue.invite') }}</span>
             </button>
 
             <button
@@ -203,7 +204,7 @@ function onJamControlChange(next: boolean) {
               @click="playerStore.endOrLeaveJam()"
             >
               <LogOut class="size-3.5 shrink-0" />
-              <span>{{ jamInfo?.isHost ? 'Завершить' : 'Выйти' }}</span>
+              <span>{{ jamInfo?.isHost ? t('queue.endJam') : t('queue.leaveJam') }}</span>
             </button>
           </div>
 
@@ -212,7 +213,7 @@ function onJamControlChange(next: boolean) {
             class="rounded-md bg-card p-3 flex flex-col items-center gap-2.5 text-center"
           >
             <p class="text-xs font-semibold text-foreground">
-              Пригласи друзей в свой джем
+              {{ t('queue.inviteTitle') }}
             </p>
 
             <template v-if="jamJoinUrl && qrMatrix">
@@ -221,7 +222,7 @@ function onJamControlChange(next: boolean) {
                   :viewBox="`0 0 ${qrMatrix.size} ${qrMatrix.size}`"
                   class="size-32 block"
                   role="img"
-                  aria-label="QR-код приглашения в джем"
+                  :aria-label="t('queue.inviteQrAria')"
                 >
                   <path :d="qrMatrix.path" fill="#111111" />
                 </svg>
@@ -234,12 +235,12 @@ function onJamControlChange(next: boolean) {
               >
                 <Check v-if="copied" class="size-3.5 text-primary shrink-0" />
                 <Copy v-else class="size-3.5 shrink-0" />
-                <span>{{ copied ? 'Скопировано' : 'Скопировать ссылку' }}</span>
+                <span>{{ copied ? t('queue.copied') : t('queue.copyLink') }}</span>
               </button>
             </template>
 
             <p v-else class="text-[11px] leading-relaxed text-muted-foreground">
-              Spotify ограничивает создание ссылок приглашения вне официального клиента. Добавлять треки в общую очередь джема можно прямо здесь.
+              {{ t('queue.inviteUnsupported') }}
             </p>
           </div>
 
@@ -248,11 +249,11 @@ function onJamControlChange(next: boolean) {
             class="flex items-center justify-between gap-2 pt-1 border-t border-border/50"
           >
             <span class="text-[11px] text-muted-foreground leading-snug">
-              Разрешить участникам переключать треки
+              {{ t('queue.allowControl') }}
             </span>
             <SwitchRoot
               :model-value="Boolean(jamInfo.allowControl)"
-              aria-label="Разрешить участникам переключать треки"
+              :aria-label="t('queue.allowControl')"
               class="w-9 h-5 rounded-full bg-card data-[state=checked]:bg-primary transition-colors relative shrink-0 cursor-pointer"
               @update:model-value="onJamControlChange"
             >
@@ -263,7 +264,7 @@ function onJamControlChange(next: boolean) {
 
         <div class="flex flex-col gap-1.5">
           <p class="px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Сейчас играет
+            {{ t('queue.nowPlaying') }}
           </p>
 
           <TrackContextMenu v-if="playerStore.currentTrack" :track="playerStore.currentTrack">
@@ -316,14 +317,14 @@ function onJamControlChange(next: boolean) {
             v-else
             class="px-2 py-2 text-xs text-muted-foreground"
           >
-            Ничего не играет
+            {{ t('queue.nothingPlaying') }}
           </p>
         </div>
 
         <div class="flex flex-col gap-1">
           <div class="px-2 flex items-center justify-between gap-2">
             <p class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Далее
+              {{ t('queue.nextUp') }}
             </p>
             <span
               v-if="playerStore.effectiveQueue.length > 0"
@@ -349,7 +350,7 @@ function onJamControlChange(next: boolean) {
           >
             <ListOrdered class="size-8 opacity-50" />
             <p class="text-xs">
-              Очередь пуста
+              {{ t('queue.empty') }}
             </p>
           </div>
 
@@ -406,7 +407,7 @@ function onJamControlChange(next: boolean) {
         >
           <History class="size-8 opacity-50" />
           <p class="text-xs">
-            История воспроизведения пока пуста
+            {{ t('queue.historyEmpty') }}
           </p>
         </div>
 
