@@ -54,10 +54,6 @@ func (s *LibraryService) GetRecentlyPlayed(ctx context.Context, limit int) ([]do
 	return s.provider.GetRecentlyPlayed(ctx, limit)
 }
 
-func (s *LibraryService) GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (domain.TrackPage, error) {
-	return s.provider.GetContextTracks(ctx, contextURI, offset, limit)
-}
-
 func (s *LibraryService) GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (domain.TrackPage, error) {
 	return s.provider.GetTrackRadio(ctx, trackURI, offset, limit)
 }

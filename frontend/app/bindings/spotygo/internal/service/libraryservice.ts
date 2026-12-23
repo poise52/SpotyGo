@@ -37,12 +37,6 @@ export function GetArtistTracks(artistURI: string, offset: number, limit: number
     });
 }
 
-export function GetContextTracks(contextURI: string, offset: number, limit: number): $CancellablePromise<domain$0.TrackPage> {
-    return $Call.ByID(1963418711, contextURI, offset, limit).then(($result: any) => {
-        return $$createType0($result);
-    });
-}
-
 export function GetLibraryAlbums(offset: number, limit: number): $CancellablePromise<domain$0.Album[]> {
     return $Call.ByID(2773245159, offset, limit).then(($result: any) => {
         return $$createType3($result);

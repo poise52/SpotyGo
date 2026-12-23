@@ -15,6 +15,7 @@ const (
 	ErrCodeTrackUnavailable ErrorCode = "TRACK_UNAVAILABLE"
 	ErrCodeInvalidURI       ErrorCode = "INVALID_URI"
 	ErrCodeAuthCancelled    ErrorCode = "AUTH_CANCELLED"
+	ErrCodePlaybackEngine   ErrorCode = "PLAYBACK_ENGINE"
 )
 
 var (
@@ -24,6 +25,8 @@ var (
 	ErrTrackUnavailable = errors.New("track is unavailable")
 	ErrInvalidURI       = errors.New("invalid spotify uri")
 	ErrAuthCancelled    = errors.New("authentication cancelled")
+	ErrEngineOffline    = errors.New("soloist audio engine is not connected")
+	ErrDeviceNotFound   = errors.New("spotify connect device is unavailable")
 )
 
 type AppError struct {

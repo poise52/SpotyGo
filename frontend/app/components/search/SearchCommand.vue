@@ -92,7 +92,7 @@ function closeDialog() {
 }
 
 function playTrack(uri: string) {
-  playerStore.play(uri)
+  void playerStore.playTrack(uri)
   closeDialog()
 }
 
@@ -191,7 +191,7 @@ function openFullSearch() {
               type="button"
               :aria-label="t('tracklist.addToQueue')"
               class="size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0 cursor-pointer"
-              @click.stop="playerStore.addToQueue(track.uri)"
+              @click.stop="playerStore.addToQueue(track)"
             >
               <ListPlus class="size-4" />
             </button>

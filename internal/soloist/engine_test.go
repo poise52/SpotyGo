@@ -3,11 +3,14 @@ package soloist
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +23,14 @@ import (
 
 type testEventBus struct {
 	states chan domain.PlayerState
+	errors chan *domain.AppError
 }
 
 func (b *testEventBus) Emit(eventName string, payload any) {
+	if appErr, ok := payload.(*domain.AppError); ok {
+		b.errors <- appErr
+		return
+	}
 	if eventName != domain.EventPlayerState {
 		return
 	}
@@ -39,7 +47,7 @@ func newConnectedTestEngine(t *testing.T) (*Engine, *testEventBus, <-chan map[st
 
 	recvCh := make(chan map[string]any, 64)
 	sendCh := make(chan any, 32)
-	bus := &testEventBus{states: make(chan domain.PlayerState, 32)}
+	bus := &testEventBus{states: make(chan domain.PlayerState, 32), errors: make(chan *domain.AppError, 8)}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -90,13 +98,18 @@ func newConnectedTestEngine(t *testing.T) (*Engine, *testEventBus, <-chan map[st
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	eng.mu.Lock()
-	eng.conn = conn
-	eng.cancelRun = cancel
+	eng.stop = cancel
 	eng.done = done
-	eng.mu.Unlock()
-
-	go eng.readLoop(runCtx, conn, done)
+	eng.Observe(func(update domain.EngineUpdate) {
+		bus.Emit(domain.EventPlayerState, update.State)
+	})
+	eng.attach(conn)
+	go func() {
+		defer close(done)
+		_ = eng.readLoop(runCtx, conn)
+		eng.detach()
+		_ = conn.CloseNow()
+	}()
 
 	t.Cleanup(func() {
 		_ = eng.Close()
@@ -158,32 +171,27 @@ func TestEngineOutgoingCommands(t *testing.T) {
 		t.Fatalf("unexpected shuffle cmd: %+v", cmd)
 	}
 
-	if err := eng.SetRepeat(ctx, domain.RepeatContext); err != nil {
-		t.Fatal(err)
+	repeatCases := []struct {
+		mode   domain.RepeatMode
+		first  string
+		second string
+		on     bool
+	}{
+		{domain.RepeatContext, "set_repeat_track", "set_repeat_context", true},
+		{domain.RepeatTrack, "set_repeat_context", "set_repeat_track", true},
+		{domain.RepeatOff, "set_repeat_track", "set_repeat_context", false},
 	}
-	cmd = waitCmd(t, recvCh)
-	if cmd["command"] != "set_repeat_context" || cmd["enabled"] != true {
-		t.Fatalf("unexpected repeat context cmd: %+v", cmd)
-	}
-
-	if err := eng.SetRepeat(ctx, domain.RepeatTrack); err != nil {
-		t.Fatal(err)
-	}
-	cmd = waitCmd(t, recvCh)
-	if cmd["command"] != "set_repeat_track" || cmd["enabled"] != true {
-		t.Fatalf("unexpected repeat track cmd: %+v", cmd)
-	}
-
-	if err := eng.SetRepeat(ctx, domain.RepeatOff); err != nil {
-		t.Fatal(err)
-	}
-	cmd1 := waitCmd(t, recvCh)
-	cmd2 := waitCmd(t, recvCh)
-	if cmd1["command"] != "set_repeat_track" || cmd1["enabled"] != false {
-		t.Fatalf("unexpected repeat off first cmd: %+v", cmd1)
-	}
-	if cmd2["command"] != "set_repeat_context" || cmd2["enabled"] != false {
-		t.Fatalf("unexpected repeat off second cmd: %+v", cmd2)
+	for _, tc := range repeatCases {
+		if err := eng.SetRepeat(ctx, tc.mode); err != nil {
+			t.Fatal(err)
+		}
+		first, second := waitCmd(t, recvCh), waitCmd(t, recvCh)
+		if first["command"] != tc.first || first["enabled"] != false {
+			t.Fatalf("%s: unexpected first command: %+v", tc.mode, first)
+		}
+		if second["command"] != tc.second || second["enabled"] != tc.on {
+			t.Fatalf("%s: unexpected second command: %+v", tc.mode, second)
+		}
 	}
 
 	if err := eng.Next(ctx); err != nil {
@@ -227,7 +235,7 @@ func TestEngineOutgoingCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd = waitCmd(t, recvCh)
-	if cmd["command"] != "get_queue" || cmd["limit"] != float64(50) {
+	if cmd["command"] != "get_queue" || cmd["limit"] != float64(0) {
 		t.Fatalf("unexpected get_queue cmd: %+v", cmd)
 	}
 
@@ -275,7 +283,7 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 	}
 
 	cmd := waitCmd(t, recvCh)
-	if cmd["command"] != "get_queue" || cmd["limit"] != float64(50) {
+	if cmd["command"] != "get_queue" || cmd["limit"] != float64(0) {
 		t.Fatalf("expected debounced get_queue after empty playback_state, got %+v", cmd)
 	}
 
@@ -324,19 +332,14 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 		},
 	})
 
-	cmd = waitCmd(t, recvCh)
-	if cmd["command"] != "get_queue" || cmd["limit"] != float64(50) {
-		t.Fatalf("expected debounced get_queue for undecorated queue_changed, got %+v", cmd)
+	st = waitState(t, bus.states)
+	if len(st.Queue) != 1 || st.Queue[0].Name != "Queued Track" {
+		t.Fatalf("undecorated queue must be applied with known names: %+v", st.Queue)
 	}
-
 	select {
-	case overwritten := <-bus.states:
-		t.Fatalf("undecorated queue_changed must not emit state, got %+v", overwritten.Queue)
-	default:
-	}
-
-	if got := eng.State().Queue; len(got) != 2 || got[0].Name != "Queued Track" {
-		t.Fatalf("undecorated queue_changed overwrote decorated queue: %+v", got)
+	case extra := <-recvCh:
+		t.Fatalf("undecorated queue_changed must not loop get_queue, got %+v", extra)
+	case <-time.After(150 * time.Millisecond):
 	}
 
 	push(map[string]any{
@@ -351,14 +354,106 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 	if st.Shuffle || st.SmartShuffle || st.Repeat != domain.RepeatTrack {
 		t.Fatalf("unexpected options_changed state: %+v", st)
 	}
+}
+
+func upcomingItems(count int) []map[string]any {
+	items := make([]map[string]any, count)
+	for i := range items {
+		items[i] = map[string]any{
+			"uid":    strconv.Itoa(i),
+			"source": "context",
+			"item":   map[string]any{"uri": fmt.Sprintf("spotify:track:c%d", i)},
+		}
+	}
+	return items
+}
+
+func TestEngineKeepsFullQueueOnTruncatedBroadcast(t *testing.T) {
+	_, bus, recvCh, push := newConnectedTestEngine(t)
+
+	push(map[string]any{"type": "queue_changed", "upcoming": upcomingItems(30)})
+	if st := waitState(t, bus.states); len(st.Queue) != 30 {
+		t.Fatalf("expected full queue, got %d", len(st.Queue))
+	}
+
+	push(map[string]any{"type": "queue_changed", "upcoming": upcomingItems(10)})
+	if cmd := waitCmd(t, recvCh); cmd["command"] != "get_queue" {
+		t.Fatalf("truncated broadcast must request the full queue, got %+v", cmd)
+	}
+	select {
+	case st := <-bus.states:
+		t.Fatalf("truncated broadcast must not shrink the queue, got %d", len(st.Queue))
+	default:
+	}
+
+	push(map[string]any{"type": "queue_changed", "upcoming": upcomingItems(10)})
+	if st := waitState(t, bus.states); len(st.Queue) != 10 {
+		t.Fatalf("requested reply must be applied, got %d", len(st.Queue))
+	}
+}
+
+func TestEngineReportsErrorsAndRequestsSnapshotAfterLogin(t *testing.T) {
+	_, bus, recvCh, push := newConnectedTestEngine(t)
+
+	push(map[string]any{"type": "error", "message": "playback failed"})
+	select {
+	case appErr := <-bus.errors:
+		if appErr.Code != domain.ErrCodePlaybackEngine || appErr.Message != "playback failed" {
+			t.Fatalf("unexpected app error: %+v", appErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("soloist error was swallowed")
+	}
+
+	push(map[string]any{"type": "auth_state", "logged_in": true})
+	first, second := waitCmd(t, recvCh), waitCmd(t, recvCh)
+	if first["command"] != "get_state" || second["command"] != "get_queue" {
+		t.Fatalf("unexpected snapshot commands: %+v %+v", first, second)
+	}
+}
+
+func TestEnginePositionAcrossPauseAndTrackChange(t *testing.T) {
+	_, bus, _, push := newConnectedTestEngine(t)
 
 	push(map[string]any{
-		"type":    "command_result",
-		"command": "set_volume",
-		"success": false,
-		"error":   "failed",
+		"type":     "playback_state",
+		"status":   "playing",
+		"item":     map[string]any{"uri": "spotify:track:a"},
+		"position": map[string]any{"position_ms": 1000, "timestamp_ms": time.Now().Add(-time.Minute).UnixMilli()},
 	})
-	time.Sleep(30 * time.Millisecond)
+	waitState(t, bus.states)
+
+	push(map[string]any{"type": "playback_changed", "status": "paused"})
+	if st := waitState(t, bus.states); st.PositionMs < 60_000 || st.PositionMs > 65_000 {
+		t.Fatalf("pause must keep the elapsed position, got %d", st.PositionMs)
+	}
+
+	push(map[string]any{"type": "track_changed", "item": map[string]any{"uri": "spotify:track:b"}})
+	if st := waitState(t, bus.states); st.PositionMs != 0 {
+		t.Fatalf("new track must start from zero, got %d", st.PositionMs)
+	}
+}
+
+func TestEngineResetsStateWhenConnectionDrops(t *testing.T) {
+	eng, bus, _, push := newConnectedTestEngine(t)
+	push(map[string]any{
+		"type": "playback_state", "status": "playing", "is_active": true, "volume": 33,
+		"item": map[string]any{"uri": "spotify:track:a"},
+	})
+	waitState(t, bus.states)
+
+	eng.mu.RLock()
+	conn := eng.conn
+	eng.mu.RUnlock()
+	_ = conn.CloseNow()
+
+	st := waitState(t, bus.states)
+	if eng.IsRunning() || eng.IsActive() || st.Status != domain.StatusStopped || st.Track != nil || st.Volume != 33 {
+		t.Fatalf("unexpected state after disconnect: %+v", st)
+	}
+	if err := eng.Pause(context.Background()); !errors.Is(err, domain.ErrEngineOffline) {
+		t.Fatalf("expected offline error, got %v", err)
+	}
 }
 
 func TestParseSoloistExpiry(t *testing.T) {

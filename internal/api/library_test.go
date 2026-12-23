@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,18 +15,14 @@ import (
 	"spotygo/internal/domain"
 )
 
-func TestGetPlaylistTracksItemsFallbackAnd403(t *testing.T) {
+func TestGetPlaylistTracksReadsItems(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/playlists/p1/items":
 			_, _ = w.Write([]byte(`{"total":2,"items":[
 				{"item":{"id":"t1","uri":"spotify:track:t1","name":"ViaItem"}},
-				{"track":{"id":"t2","uri":"spotify:track:t2","name":"ViaTrack"}}
+				{"track":true,"item":{"id":"t2","uri":"spotify:track:t2","name":"WithFlag"}}
 			]}`))
-		case "/playlists/p2/items":
-			w.WriteHeader(http.StatusNotFound)
-		case "/playlists/p2/tracks":
-			_, _ = w.Write([]byte(`{"total":1,"items":[{"track":{"id":"t3","uri":"spotify:track:t3","name":"Legacy"}}]}`))
 		case "/playlists/p3/items":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"error":{"status":403,"message":"Forbidden"}}`))
@@ -37,13 +34,8 @@ func TestGetPlaylistTracksItemsFallbackAnd403(t *testing.T) {
 
 	c := newTestClient(srv.URL, "me")
 	page, err := c.GetPlaylistTracks(context.Background(), "spotify:playlist:p1", 0, 50)
-	if err != nil || len(page.Items) != 2 || page.Items[0].Name != "ViaItem" || page.Items[1].Name != "ViaTrack" {
+	if err != nil || len(page.Items) != 2 || page.Items[0].Name != "ViaItem" || page.Items[1].Name != "WithFlag" {
 		t.Fatalf("unexpected p1 page: err=%v page=%+v", err, page)
-	}
-
-	page, err = c.GetPlaylistTracks(context.Background(), "p2", 0, 50)
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "t3" {
-		t.Fatalf("unexpected p2 fallback page: err=%v page=%+v", err, page)
 	}
 
 	_, err = c.GetPlaylistTracks(context.Background(), "p3", 0, 50)
@@ -278,10 +270,9 @@ func TestStartPlaybackAndPlayerControls(t *testing.T) {
 		case "/me/player/volume", "/me/player/shuffle", "/me/player/repeat", "/me/player/next", "/me/player/previous":
 			w.WriteHeader(http.StatusNoContent)
 		case "/me/player/queue":
-			_, _ = w.Write([]byte(`{"queue":[
-				{"id":"q1","uri":"spotify:track:q1","name":"Next Song"},
-				{"id":"q2","uri":"spotify:local:q2","name":"Local","is_local":true}
-			]}`))
+			w.WriteHeader(http.StatusNoContent)
+		case "/tracks":
+			_, _ = w.Write([]byte(`{"tracks":[{"id":"q1","uri":"spotify:track:q1","name":"Song"},null]}`))
 		}
 	}))
 	defer srv.Close()
@@ -289,21 +280,26 @@ func TestStartPlaybackAndPlayerControls(t *testing.T) {
 	c := newTestClient(srv.URL, "me")
 	ctx := context.Background()
 
-	if err := c.StartPlayback(ctx, "", []string{"spotify:track:t1", "spotify:track:t2"}, "spotify:track:t2", 4200, "spotygo"); err != nil {
+	request := domain.PlaybackRequest{
+		TrackURIs: []string{"spotify:track:t1", "spotify:track:t2"},
+		OffsetURI: "spotify:track:t2",
+		DeviceID:  "dev1",
+	}
+	if err := c.StartPlayback(ctx, request); !errors.Is(err, domain.ErrDeviceNotFound) {
+		t.Fatalf("expected device error, got %v", err)
+	}
+	if err := c.StartPlayback(ctx, request); err != nil {
 		t.Fatal(err)
 	}
 	if len(playBodies) != 2 || playQueries[1] != "device_id=dev1" {
-		t.Fatalf("expected 404 device retry, got queries=%v", playQueries)
-	}
-	if playBodies[0]["position_ms"] != float64(4200) {
-		t.Fatalf("expected position_ms=4200, got %+v", playBodies[0])
+		t.Fatalf("unexpected play requests: queries=%v bodies=%v", playQueries, playBodies)
 	}
 
-	if err := c.StartPlayback(ctx, "spotify:playlist:pl1", nil, "spotify:track:t9", 0, "SpotyGo"); err != nil {
+	if err := c.StartPlayback(ctx, domain.PlaybackRequest{ContextURI: "spotify:playlist:pl1"}); err != nil {
 		t.Fatal(err)
 	}
-	if playBodies[2]["context_uri"] != "spotify:playlist:pl1" {
-		t.Fatalf("expected context_uri, got %+v", playBodies[2])
+	if playBodies[2]["context_uri"] != "spotify:playlist:pl1" || playQueries[2] != "" {
+		t.Fatalf("unexpected context request: %+v", playBodies[2])
 	}
 
 	if err := c.SetVolume(ctx, 120); err != nil {
@@ -322,9 +318,12 @@ func TestStartPlaybackAndPlayerControls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	q, err := c.GetPlayerQueue(ctx)
-	if err != nil || len(q) != 1 || q[0].ID != "q1" {
-		t.Fatalf("unexpected queue: err=%v q=%+v", err, q)
+	if err := c.QueueTrack(ctx, "spotify:track:q1"); err != nil {
+		t.Fatal(err)
+	}
+	tracks, err := c.GetTracks(ctx, []string{"q1", "gone"})
+	if err != nil || len(tracks) != 1 || tracks[0].Name != "Song" {
+		t.Fatalf("unexpected tracks: err=%v tracks=%+v", err, tracks)
 	}
 
 	joined := strings.Join(lastMethods, "\n")
@@ -334,9 +333,26 @@ func TestStartPlaybackAndPlayerControls(t *testing.T) {
 		"PUT /me/player/repeat?state=track",
 		"POST /me/player/next",
 		"POST /me/player/previous",
+		"POST /me/player/queue?uri=spotify%3Atrack%3Aq1",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing call %q in %s", want, joined)
 		}
+	}
+}
+
+func TestGetLibraryArtistsFollowsCursor(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("after") == "" {
+			_, _ = w.Write([]byte(`{"artists":{"items":[{"id":"a1","uri":"spotify:artist:a1","name":"One"}],"cursors":{"after":"a1"}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"artists":{"items":[{"id":"a2","uri":"spotify:artist:a2","name":"Two"}],"cursors":{"after":null}}}`))
+	}))
+	defer srv.Close()
+
+	artists, err := newTestClient(srv.URL, "me").GetLibraryArtists(context.Background(), 0, 50)
+	if err != nil || len(artists) != 2 || artists[1].Name != "Two" {
+		t.Fatalf("unexpected artists: err=%v artists=%+v", err, artists)
 	}
 }

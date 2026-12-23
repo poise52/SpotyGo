@@ -25,7 +25,11 @@ type PlayerEngine interface {
 	SetVolume(ctx context.Context, volume int) error
 	SetShuffle(ctx context.Context, enabled bool) error
 	SetRepeat(ctx context.Context, mode RepeatMode) error
-	AddToQueue(ctx context.Context, trackingURI string) error
+	AddToQueue(ctx context.Context, trackURI string) error
+	RefreshQueue(ctx context.Context) error
+	Activate(ctx context.Context) error
+	Deactivate(ctx context.Context) error
+	Observe(observer func(EngineUpdate))
 
 	State() PlayerState
 	Close() error
@@ -47,7 +51,7 @@ type LibraryProvider interface {
 	GetArtistAlbums(ctx context.Context, artistURI string, limit int) ([]Album, error)
 	GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (TrackPage, error)
 	GetRecentlyPlayed(ctx context.Context, limit int) ([]Track, error)
-	GetPlayerQueue(ctx context.Context) ([]Track, error)
+	GetTracks(ctx context.Context, trackIDs []string) ([]Track, error)
 	GetContextTracks(ctx context.Context, contextURI string, offset, limit int) (TrackPage, error)
 	GetTrackRadio(ctx context.Context, trackURI string, offset, limit int) (TrackPage, error)
 	GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error)
@@ -56,7 +60,8 @@ type LibraryProvider interface {
 	RemoveTrackFromPlaylist(ctx context.Context, playlistURI, trackURI string) error
 	GetConnectDevices(ctx context.Context) ([]ConnectDevice, error)
 	TransferPlayback(ctx context.Context, deviceID string) error
-	StartPlayback(ctx context.Context, contextURI string, uris []string, offsetURI string, positionMs int64, preferredDevice string) error
+	StartPlayback(ctx context.Context, request PlaybackRequest) error
+	QueueTrack(ctx context.Context, trackURI string) error
 	SkipNext(ctx context.Context) error
 	SkipPrev(ctx context.Context) error
 	SetVolume(ctx context.Context, volume int) error

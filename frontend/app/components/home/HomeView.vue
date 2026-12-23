@@ -71,9 +71,9 @@ function playTile(tile: QuickTile) {
   if (tile.kind === 'liked') {
     void libraryStore.openLiked()
   } else if (tile.kind === 'playlist') {
-    void playerStore.play('', tile.playlist.uri)
+    void playerStore.playContext(tile.playlist.uri)
   } else {
-    void playerStore.play('', tile.album.uri)
+    void playerStore.playContext(tile.album.uri)
   }
 }
 
@@ -82,7 +82,7 @@ function playRecent(track: Track) {
     void playerStore.togglePlay()
     return
   }
-  void playerStore.play(track.uri)
+  void playerStore.playTrack(track.uri)
 }
 
 function isLiked(uri: string): boolean {
@@ -252,7 +252,7 @@ function isLiked(uri: string): boolean {
                   type="button"
                   :aria-label="t('common.playPlaylist')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play('', playlist.uri)"
+                  @click.stop="playerStore.playContext(playlist.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>
@@ -302,7 +302,7 @@ function isLiked(uri: string): boolean {
                   type="button"
                   :aria-label="t('common.playAlbum')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play('', album.uri)"
+                  @click.stop="playerStore.playContext(album.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>
@@ -355,7 +355,7 @@ function isLiked(uri: string): boolean {
                   type="button"
                   :aria-label="t('common.playArtist')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-1 bottom-1 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play('', artist.uri)"
+                  @click.stop="playerStore.playContext(artist.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>

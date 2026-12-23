@@ -118,6 +118,7 @@ SpotyGo/
 │   ├── domain/                     # Pure Go models, ports, and events (stdlib only)
 │   ├── storage/                    # Atomic 0600 JSON settings & OAuth token stores
 │   ├── soloist/                    # Soloist WebSocket engine + per-OS audio discovery
+│   ├── playback/                   # Play queue, track lists, shuffle/repeat, device routing
 │   ├── api/                        # OAuth 2.0 PKCE + Spotify Web API + Jam client
 │   ├── service/                    # Wails services: Auth, Player, Library, Settings, System
 │   └── app/                        # Memory limits, wiring, event bus, window setup
@@ -125,7 +126,7 @@ SpotyGo/
     └── app/
         ├── app.vue                 # Shell layout, keyboard shortcuts, event wiring
         ├── bindings/               # Auto-generated Wails v3 TypeScript bindings
-        ├── composables/            # useI18n, usePlayerProgress, useWailsEvents
+        ├── composables/            # player/, library/, useI18n, useOptimistic, useWailsEvents
         ├── locales/                # Zero-dependency EN / RU dictionaries
         ├── stores/                 # Pinia stores: auth, player, library, settings
         └── components/             # Home, Sidebar, TopBar, TrackList, Search, Queue, Settings

@@ -134,9 +134,9 @@ function playTopResult() {
   const top = topResult.value
   if (!top) return
   if (top.kind === 'artist' && top.artist) {
-    void playerStore.play('', top.artist.uri)
+    void playerStore.playContext(top.artist.uri)
   } else if (top.kind === 'album' && top.album) {
-    void playerStore.play('', top.album.uri)
+    void playerStore.playContext(top.album.uri)
   } else if (top.kind === 'track' && top.track) {
     playTrack(top.track)
   }
@@ -147,12 +147,7 @@ function playTrack(track: Track) {
     void playerStore.togglePlay()
     return
   }
-  const uris = (results.value?.tracks ?? []).map(tr => tr.uri)
-  if (uris.length > 0) {
-    void playerStore.playTracks(uris, track.uri)
-  } else {
-    void playerStore.play(track.uri)
-  }
+  void playerStore.playTracks(results.value?.tracks ?? [track], track.uri)
 }
 
 function isLiked(uri: string): boolean {
@@ -402,7 +397,7 @@ const displayedArtists = computed(() => {
                     type="button"
                     :aria-label="t('tracklist.addToQueue')"
                     class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer shrink-0"
-                    @click.stop="playerStore.addToQueue(track.uri)"
+                    @click.stop="playerStore.addToQueue(track)"
                   >
                     <ListPlus class="size-4" />
                   </button>
@@ -515,7 +510,7 @@ const displayedArtists = computed(() => {
                     type="button"
                     :aria-label="t('tracklist.addToQueue')"
                     class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
-                    @click.stop="playerStore.addToQueue(track.uri)"
+                    @click.stop="playerStore.addToQueue(track)"
                   >
                     <ListPlus class="size-4" />
                   </button>
@@ -570,7 +565,7 @@ const displayedArtists = computed(() => {
                   type="button"
                   :aria-label="t('common.playAlbum')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play('', album.uri)"
+                  @click.stop="playerStore.playContext(album.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>
@@ -633,7 +628,7 @@ const displayedArtists = computed(() => {
                   type="button"
                   :aria-label="t('common.playArtist')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-1 bottom-1 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play('', artist.uri)"
+                  @click.stop="playerStore.playContext(artist.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>

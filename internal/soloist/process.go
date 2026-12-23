@@ -1,0 +1,258 @@
+package soloist
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"runtime"
+	"time"
+
+	"spotygo/internal/domain"
+
+	"github.com/coder/websocket"
+)
+
+const (
+	dialTimeout      = 5 * time.Second
+	dialRetryDelay   = 150 * time.Millisecond
+	shutdownGrace    = 1500 * time.Millisecond
+	restartDelayMin  = time.Second
+	restartDelayMax  = 30 * time.Second
+	stableRunPeriod  = time.Minute
+	readLimitBytes   = 4 << 20
+	engineLostNotice = "Soloist stopped unexpectedly, restarting"
+)
+
+var errProcessExited = errors.New("soloist exited before accepting connections")
+
+type process struct {
+	conn   *websocket.Conn
+	cancel context.CancelFunc
+	exited <-chan struct{}
+}
+
+func (p *process) terminate() {
+	if p.conn != nil {
+		_ = p.conn.CloseNow()
+	}
+	p.cancel()
+	<-p.exited
+}
+
+func (e *Engine) Start(ctx context.Context) error {
+	e.lifecycle.Lock()
+	defer e.lifecycle.Unlock()
+	return e.startLocked(ctx)
+}
+
+func (e *Engine) Restart(ctx context.Context, settings domain.AppSettings) error {
+	normalized := normalizeSoloistSettings(settings)
+	if _, err := findSoloistBinary(normalized.SoloistPath); err != nil {
+		return err
+	}
+
+	e.lifecycle.Lock()
+	defer e.lifecycle.Unlock()
+	e.stopLocked()
+	e.Configure(normalized)
+	return e.startLocked(ctx)
+}
+
+func (e *Engine) Close() error {
+	e.lifecycle.Lock()
+	defer e.lifecycle.Unlock()
+	e.stopLocked()
+	return nil
+}
+
+func (e *Engine) startLocked(ctx context.Context) error {
+	if e.stop != nil {
+		return nil
+	}
+
+	runCtx, stop := context.WithCancel(context.Background())
+	proc, err := e.launch(ctx, runCtx)
+	if err != nil {
+		stop()
+		return err
+	}
+
+	done := make(chan struct{})
+	e.stop = stop
+	e.done = done
+	go func() {
+		defer close(done)
+		e.supervise(runCtx, proc)
+	}()
+	return nil
+}
+
+func (e *Engine) stopLocked() {
+	if e.stop == nil {
+		return
+	}
+	e.stop()
+	<-e.done
+	e.stop = nil
+	e.done = nil
+}
+
+func (e *Engine) supervise(ctx context.Context, proc *process) {
+	delay := restartDelayMin
+	for {
+		startedAt := time.Now()
+		e.attach(proc.conn)
+		err := e.readLoop(ctx, proc.conn)
+		e.detach()
+		proc.terminate()
+		if ctx.Err() != nil {
+			return
+		}
+
+		e.log.Warn("soloist connection lost", "error", err)
+		if time.Since(startedAt) >= stableRunPeriod {
+			delay = restartDelayMin
+		}
+		if delay == restartDelayMin {
+			e.reportError(engineLostNotice)
+		}
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(delay):
+			}
+			delay = min(delay*2, restartDelayMax)
+
+			next, launchErr := e.launch(ctx, ctx)
+			if launchErr == nil {
+				proc = next
+				break
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			e.log.Warn("restart soloist failed", "error", launchErr, "retry_in", delay)
+		}
+	}
+}
+
+func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
+	e.mu.RLock()
+	settings := e.settings
+	e.mu.RUnlock()
+
+	binPath, err := findSoloistBinary(settings.SoloistPath)
+	if err != nil {
+		return nil, err
+	}
+	port, err := findFreePort()
+	if err != nil {
+		return nil, fmt.Errorf("pick free loopback port: %w", err)
+	}
+	wsAddr := fmt.Sprintf("127.0.0.1:%d", port)
+
+	procCtx, cancel := context.WithCancel(runCtx)
+	cmd := exec.CommandContext(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, settings)...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.WaitDelay = shutdownGrace
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	}
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, fmt.Errorf("start soloist (%s): %w", binPath, err)
+	}
+
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		if err := cmd.Wait(); err != nil && procCtx.Err() == nil {
+			e.log.Warn("soloist process exited", "error", err)
+		}
+	}()
+
+	proc := &process{cancel: cancel, exited: exited}
+	conn, err := dialWithRetry(dialCtx, "ws://"+wsAddr, exited)
+	if err != nil {
+		proc.terminate()
+		return nil, fmt.Errorf("connect soloist websocket: %w", err)
+	}
+	conn.SetReadLimit(readLimitBytes)
+	proc.conn = conn
+
+	e.log.Info("soloist audio engine started", "ws", wsAddr, "bin", binPath)
+	return proc, nil
+}
+
+func (e *Engine) attach(conn *websocket.Conn) {
+	e.mu.Lock()
+	e.conn = conn
+	e.loggedIn = false
+	e.queueRequests = 0
+	e.mu.Unlock()
+}
+
+func (e *Engine) detach() {
+	e.mu.Lock()
+	if e.queueRefreshTimer != nil {
+		e.queueRefreshTimer.Stop()
+		e.queueRefreshTimer = nil
+	}
+	e.conn = nil
+	e.loggedIn = false
+	e.isActive = false
+	e.queueRequests = 0
+	e.state = domain.PlayerState{
+		Status:     domain.StatusStopped,
+		Volume:     e.state.Volume,
+		Shuffle:    e.state.Shuffle,
+		Repeat:     e.state.Repeat,
+		DeviceName: e.state.DeviceName,
+	}
+	e.mu.Unlock()
+	e.notify(false)
+}
+
+func (e *Engine) readLoop(ctx context.Context, conn *websocket.Conn) error {
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return err
+		}
+		e.handleMessage(ctx, data)
+	}
+}
+
+func findFreePort() (int, error) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer lis.Close()
+	return lis.Addr().(*net.TCPAddr).Port, nil
+}
+
+func dialWithRetry(ctx context.Context, url string, exited <-chan struct{}) (*websocket.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+
+	for {
+		conn, _, err := websocket.Dial(ctx, url, nil)
+		if err == nil {
+			return conn, nil
+		}
+		select {
+		case <-exited:
+			return nil, errProcessExited
+		case <-ctx.Done():
+			return nil, errors.Join(ctx.Err(), err)
+		case <-time.After(dialRetryDelay):
+		}
+	}
+}

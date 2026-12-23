@@ -1,0 +1,513 @@
+package playback
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"spotygo/internal/domain"
+)
+
+const (
+	likedTracksURI     = "spotify:collection:tracks"
+	remoteWindow       = 50
+	remoteWindowBefore = 10
+	deviceLookupTries  = 4
+	deviceLookupDelay  = 400 * time.Millisecond
+)
+
+func (p *Player) PlayTrack(ctx context.Context, uri string) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	if remote := p.remoteDevice(); remote != "" {
+		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{TrackURIs: []string{uri}, DeviceID: remote})
+	}
+	return p.playNative(ctx, func() error { return p.engine.Play(ctx, uri, "") })
+}
+
+func (p *Player) PlayContext(ctx context.Context, contextURI, trackURI string) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+	return p.playContext(ctx, contextURI, trackURI)
+}
+
+func (p *Player) playContext(ctx context.Context, contextURI, trackURI string) error {
+	request := domain.PlaybackRequest{ContextURI: contextURI}
+	if supportsOffset(contextURI) {
+		request.OffsetURI = trackURI
+	}
+	if remote := p.remoteDevice(); remote != "" {
+		request.DeviceID = remote
+		return p.catalog.StartPlayback(ctx, request)
+	}
+	return p.playNative(ctx, func() error {
+		if request.OffsetURI == "" {
+			return p.engine.Play(ctx, contextURI, "")
+		}
+		return p.startOnEngineDevice(ctx, request)
+	})
+}
+
+func (p *Player) playNative(ctx context.Context, start func() error) error {
+	if err := p.activate(ctx); err != nil {
+		return err
+	}
+	if err := p.restoreEngineModes(ctx); err != nil {
+		return err
+	}
+	p.forgetHandoff()
+	if err := start(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dropListLocked()
+	p.publishLocked()
+	return nil
+}
+
+func (p *Player) forgetHandoff() {
+	p.mu.Lock()
+	p.handoff = nil
+	p.mu.Unlock()
+}
+
+func (p *Player) restoreEngineModes(ctx context.Context) error {
+	p.mu.Lock()
+	list, view, raw := p.list, p.view, p.raw
+	p.mu.Unlock()
+	if list == nil {
+		return nil
+	}
+	if view.Shuffle != raw.Shuffle {
+		if err := p.engine.SetShuffle(ctx, view.Shuffle); err != nil {
+			return err
+		}
+	}
+	if view.Repeat != raw.Repeat {
+		return p.engine.SetRepeat(ctx, view.Repeat)
+	}
+	return nil
+}
+
+func (p *Player) PlayTracks(ctx context.Context, tracks []domain.Track, startURI, sourceURI string) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+	return p.playTracks(ctx, tracks, startURI, sourceURI)
+}
+
+func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI, sourceURI string) error {
+	p.mu.Lock()
+	list, err := newTrackList(sourceURI, tracks, startURI, p.view.Shuffle, p.view.Repeat == domain.RepeatContext, p.nextID)
+	jam, remote, repeatsContext := p.raw.IsJam, p.remoteID, p.raw.Repeat == domain.RepeatContext
+	p.mu.Unlock()
+	if err != nil {
+		return err
+	}
+
+	current := list.current().URI
+	if remote != "" {
+		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{
+			TrackURIs: windowAround(tracks, current),
+			OffsetURI: current,
+			DeviceID:  remote,
+		})
+	}
+	if err := p.activate(ctx); err != nil {
+		return err
+	}
+	if !jam && repeatsContext {
+		if err := p.engine.SetRepeat(ctx, domain.RepeatOff); err != nil {
+			return err
+		}
+	}
+	p.forgetHandoff()
+	if err := p.engine.Play(ctx, current, ""); err != nil {
+		return err
+	}
+	if jam {
+		return nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dropListLocked()
+	p.list = list
+	p.listStarted = time.Now()
+	if sourceURI == likedTracksURI {
+		extendCtx, stop := context.WithCancel(p.ctx)
+		p.stopExtend = stop
+		go p.extendList(extendCtx, list, len(tracks))
+	}
+	p.publishLocked()
+	p.armHandoffLocked()
+	return nil
+}
+
+func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
+	for {
+		page, err := p.catalog.GetContextTracks(ctx, list.source, offset, upcomingLimit)
+		if err != nil {
+			if ctx.Err() == nil {
+				p.log.Warn("extend track list failed", "source", list.source, "error", err)
+			}
+			return
+		}
+		offset += page.Limit
+		finished := page.Limit <= 0 || offset >= page.Total
+
+		p.mu.Lock()
+		if ctx.Err() != nil || p.list != list {
+			p.mu.Unlock()
+			return
+		}
+		short := len(list.upcoming(upcomingLimit)) < upcomingLimit
+		list.append(page.Items, p.nextID)
+		if short || finished {
+			p.publishLocked()
+			p.armHandoffLocked()
+		}
+		p.mu.Unlock()
+		if finished {
+			return
+		}
+	}
+}
+
+func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if queued, ok := p.takeQueuedLocked(track.QueueID); ok {
+		p.mu.Unlock()
+		return p.playFromQueue(ctx, queued)
+	}
+	if track.QueueID != "" && p.list != nil && p.list.moveTo(track.QueueID) {
+		p.mu.Unlock()
+		return p.playListCurrent(ctx)
+	}
+	contextURI, native := p.raw.ContextURI, slices.Clone(p.view.Queue)
+	p.mu.Unlock()
+
+	position := slices.IndexFunc(native, func(item domain.Track) bool {
+		return item.QueueID == "" && item.URI == track.URI && item.QueueSource == track.QueueSource
+	})
+	switch {
+	case position < 0:
+		return domain.ErrTrackUnavailable
+	case position == 0 || track.QueueSource == domain.QueueSourceUser:
+		return p.engine.Next(ctx)
+	case track.QueueSource == domain.QueueSourceContext && supportsOffset(contextURI):
+		return p.playContext(ctx, contextURI, track.URI)
+	}
+	tail := slices.DeleteFunc(native[position:], func(item domain.Track) bool {
+		return item.QueueID != "" || item.QueueSource != track.QueueSource
+	})
+	return p.playTracks(ctx, tail, track.URI, contextURI)
+}
+
+func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
+	p.mu.Lock()
+	direct := p.list != nil || p.raw.Track == nil
+	pending := p.handoff != nil
+	p.mu.Unlock()
+
+	if !direct {
+		if err := p.handOver(ctx, &handoff{track: track}); err != nil {
+			return err
+		}
+		p.waitFor(ctx, handoffTimeout, func() bool {
+			return p.handoff == nil || indexQueued(p.raw.Queue, track.URI) >= 0
+		})
+		if pending {
+			if err := p.engine.Next(ctx); err != nil {
+				return err
+			}
+		}
+		return p.engine.Next(ctx)
+	}
+
+	err := p.activate(ctx)
+	if err == nil {
+		p.forgetHandoff()
+		err = p.engine.Play(ctx, track.URI, "")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil {
+		p.queue = slices.Insert(slices.Clone(p.queue), 0, track)
+	} else {
+		p.outsideList = p.list != nil
+	}
+	p.publishLocked()
+	return err
+}
+
+func (p *Player) playListCurrent(ctx context.Context) error {
+	if err := p.activate(ctx); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	if p.list == nil {
+		p.mu.Unlock()
+		return domain.ErrTrackUnavailable
+	}
+	uri := p.list.current().URI
+	p.listStarted = time.Now()
+	p.outsideList = false
+	p.handoff = nil
+	p.publishLocked()
+	p.mu.Unlock()
+	return p.engine.Play(ctx, uri, "")
+}
+
+func (p *Player) Toggle(ctx context.Context) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	idle, hasList := p.raw.Track == nil, p.list != nil
+	var queued domain.Track
+	hasQueued := false
+	if idle && !hasList && len(p.queue) > 0 {
+		queued, hasQueued = p.takeQueuedLocked(p.queue[0].QueueID)
+	}
+	p.mu.Unlock()
+
+	switch {
+	case hasQueued:
+		return p.playFromQueue(ctx, queued)
+	case idle && hasList:
+		return p.playListCurrent(ctx)
+	}
+	return p.engine.TogglePlay(ctx)
+}
+
+func (p *Player) Next(ctx context.Context) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if !p.active {
+		p.mu.Unlock()
+		return p.preferRemote(func() error { return p.catalog.SkipNext(ctx) }, func() error { return p.engine.Next(ctx) })
+	}
+	if p.handoff != nil || p.raw.IsJam {
+		p.mu.Unlock()
+		return p.engine.Next(ctx)
+	}
+	if len(p.queue) > 0 {
+		track, _ := p.takeQueuedLocked(p.queue[0].QueueID)
+		p.mu.Unlock()
+		return p.playFromQueue(ctx, track)
+	}
+	if p.list != nil {
+		if next, ok := p.list.next(); ok {
+			p.list.moveTo(next.QueueID)
+			p.mu.Unlock()
+			return p.playListCurrent(ctx)
+		}
+	}
+	p.mu.Unlock()
+	return p.engine.Next(ctx)
+}
+
+func (p *Player) Prev(ctx context.Context) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if !p.active {
+		p.mu.Unlock()
+		return p.preferRemote(func() error { return p.catalog.SkipPrev(ctx) }, func() error { return p.engine.Prev(ctx) })
+	}
+	if p.list == nil || p.raw.IsJam {
+		p.mu.Unlock()
+		return p.engine.Prev(ctx)
+	}
+	position := time.Duration(p.raw.PositionAt(time.Now().UnixMilli())) * time.Millisecond
+	if position > restartThreshold || (!p.outsideList && !p.list.back()) {
+		p.mu.Unlock()
+		return p.engine.Seek(ctx, 0)
+	}
+	p.mu.Unlock()
+	return p.playListCurrent(ctx)
+}
+
+func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if p.list != nil {
+		defer p.mu.Unlock()
+		if p.list.shuffled != enabled {
+			p.list.setShuffled(enabled)
+		}
+		p.publishLocked()
+		p.armHandoffLocked()
+		return nil
+	}
+	p.mu.Unlock()
+	return p.route(
+		func() error { return p.engine.SetShuffle(ctx, enabled) },
+		func() error { return p.catalog.SetShuffle(ctx, enabled) },
+	)
+}
+
+func (p *Player) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if p.list != nil {
+		if mode != domain.RepeatTrack {
+			p.list.wrap = mode == domain.RepeatContext
+			mode = domain.RepeatOff
+		}
+		native := p.raw.Repeat
+		p.publishLocked()
+		p.armHandoffLocked()
+		p.mu.Unlock()
+		if mode == native {
+			return nil
+		}
+		return p.engine.SetRepeat(ctx, mode)
+	}
+	p.mu.Unlock()
+	return p.route(
+		func() error { return p.engine.SetRepeat(ctx, mode) },
+		func() error { return p.catalog.SetRepeat(ctx, mode) },
+	)
+}
+
+func (p *Player) SetVolume(ctx context.Context, volume int) error {
+	return p.route(
+		func() error { return p.engine.SetVolume(ctx, volume) },
+		func() error { return p.catalog.SetVolume(ctx, volume) },
+	)
+}
+
+func (p *Player) route(local, remote func() error) error {
+	p.mu.Lock()
+	active := p.active
+	p.mu.Unlock()
+	if active {
+		return local()
+	}
+	return p.preferRemote(remote, local)
+}
+
+func (p *Player) preferRemote(remote, local func() error) error {
+	if remote() == nil {
+		return nil
+	}
+	return local()
+}
+
+func (p *Player) Transfer(ctx context.Context, deviceID string) error {
+	devices, err := p.catalog.GetConnectDevices(ctx)
+	if err != nil {
+		return err
+	}
+	if err := p.catalog.TransferPlayback(ctx, deviceID); err != nil {
+		return err
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.remoteID = deviceID
+	for _, device := range devices {
+		if device.ID == deviceID && p.ownsDeviceLocked(device) {
+			p.deviceID = deviceID
+			p.remoteID = ""
+		}
+	}
+	return nil
+}
+
+func (p *Player) remoteDevice() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.remoteID
+}
+
+func (p *Player) ownsDeviceLocked(device domain.ConnectDevice) bool {
+	return strings.EqualFold(strings.TrimSpace(device.Name), p.raw.DeviceName)
+}
+
+func (p *Player) activate(ctx context.Context) error {
+	p.mu.Lock()
+	active := p.active
+	p.mu.Unlock()
+	if active {
+		return nil
+	}
+	if err := p.engine.Activate(ctx); err != nil {
+		return err
+	}
+	if !p.waitFor(ctx, activationTimeout, func() bool { return p.active }) {
+		return domain.ErrDeviceNotFound
+	}
+	return nil
+}
+
+func (p *Player) startOnEngineDevice(ctx context.Context, request domain.PlaybackRequest) error {
+	p.mu.Lock()
+	request.DeviceID = p.deviceID
+	p.mu.Unlock()
+
+	if request.DeviceID != "" {
+		err := p.catalog.StartPlayback(ctx, request)
+		if !errors.Is(err, domain.ErrDeviceNotFound) {
+			return err
+		}
+	}
+	deviceID, err := p.findEngineDevice(ctx)
+	if err != nil {
+		return err
+	}
+	request.DeviceID = deviceID
+	return p.catalog.StartPlayback(ctx, request)
+}
+
+func (p *Player) findEngineDevice(ctx context.Context) (string, error) {
+	for attempt := range deviceLookupTries {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(deviceLookupDelay):
+			}
+		}
+		devices, err := p.catalog.GetConnectDevices(ctx)
+		if err != nil {
+			return "", err
+		}
+		p.mu.Lock()
+		for _, device := range devices {
+			if device.ID != "" && p.ownsDeviceLocked(device) {
+				p.deviceID = device.ID
+				p.mu.Unlock()
+				return device.ID, nil
+			}
+		}
+		p.mu.Unlock()
+	}
+	return "", domain.ErrDeviceNotFound
+}
+
+func windowAround(tracks []domain.Track, uri string) []string {
+	uris := make([]string, 0, len(tracks))
+	for _, track := range tracks {
+		if strings.HasPrefix(track.URI, trackURIPrefix) {
+			uris = append(uris, track.URI)
+		}
+	}
+	start := max(0, slices.Index(uris, uri)-remoteWindowBefore)
+	return uris[start:min(len(uris), start+remoteWindow)]
+}

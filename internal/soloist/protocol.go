@@ -68,10 +68,8 @@ type wsContextChanged struct {
 	Context wsContext `json:"context"`
 }
 
-type wsCommandResult struct {
-	Command string `json:"command"`
-	Success bool   `json:"success"`
-	Error   string `json:"error"`
+type wsError struct {
+	Message string `json:"message"`
 }
 
 type wsPlaybackState struct {
@@ -220,8 +218,7 @@ func mapQueueEntries(entries []wsQueueEntry, fallback map[string]domain.Track) [
 		}
 		if track.Name == "" {
 			if prev, ok := fallback[track.URI]; ok && prev.Name != "" {
-				copied := prev
-				track = &copied
+				track = &prev
 			}
 		}
 		track.QueueSource = entry.Source

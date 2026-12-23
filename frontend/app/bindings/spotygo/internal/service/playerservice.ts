@@ -9,12 +9,12 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as domain$0 from "../domain/models.js";
 
-export function AddToQueue(trackURI: string): $CancellablePromise<void> {
-    return $Call.ByID(1113630931, trackURI);
+export function AddToQueue(track: domain$0.Track): $CancellablePromise<void> {
+    return $Call.ByID(1113630931, track);
 }
 
-export function ClearUserQueue(): $CancellablePromise<void> {
-    return $Call.ByID(1950313251);
+export function ClearQueue(): $CancellablePromise<void> {
+    return $Call.ByID(2388540214);
 }
 
 export function EndOrLeaveJam(): $CancellablePromise<void> {
@@ -33,15 +33,9 @@ export function GetJamInfo(): $CancellablePromise<domain$0.JamInfo> {
     });
 }
 
-export function GetQueue(): $CancellablePromise<domain$0.Track[]> {
-    return $Call.ByID(1322868109).then(($result: any) => {
-        return $$createType4($result);
-    });
-}
-
 export function GetState(): $CancellablePromise<domain$0.PlayerState> {
     return $Call.ByID(2442329583).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType3($result);
     });
 }
 
@@ -49,32 +43,28 @@ export function Next(): $CancellablePromise<void> {
     return $Call.ByID(2949583267);
 }
 
-export function Pause(): $CancellablePromise<void> {
-    return $Call.ByID(306104072);
+export function PlayContext(contextURI: string, trackURI: string): $CancellablePromise<void> {
+    return $Call.ByID(1364714995, contextURI, trackURI);
 }
 
-export function Play(uri: string, contextURI: string): $CancellablePromise<void> {
-    return $Call.ByID(1987226240, uri, contextURI);
+export function PlayQueued(track: domain$0.Track): $CancellablePromise<void> {
+    return $Call.ByID(200889009, track);
 }
 
-export function PlayTracks(uris: string[], startURI: string): $CancellablePromise<void> {
-    return $Call.ByID(3605158876, uris, startURI);
+export function PlayTrack(trackURI: string): $CancellablePromise<void> {
+    return $Call.ByID(3246657095, trackURI);
 }
 
-export function PlayTracksAt(uris: string[], startURI: string, positionMs: number): $CancellablePromise<void> {
-    return $Call.ByID(867871401, uris, startURI, positionMs);
+export function PlayTracks(tracks: domain$0.Track[], startURI: string, sourceURI: string): $CancellablePromise<void> {
+    return $Call.ByID(3605158876, tracks, startURI, sourceURI);
 }
 
 export function Prev(): $CancellablePromise<void> {
     return $Call.ByID(2172517411);
 }
 
-export function RefreshQueue(): $CancellablePromise<void> {
-    return $Call.ByID(4125716008);
-}
-
-export function Resume(): $CancellablePromise<void> {
-    return $Call.ByID(676832041);
+export function RemoveFromQueue(queueID: string): $CancellablePromise<void> {
+    return $Call.ByID(290544921, queueID);
 }
 
 export function Seek(positionMs: number): $CancellablePromise<void> {
@@ -109,6 +99,4 @@ export function TransferPlayback(deviceID: string): $CancellablePromise<void> {
 const $$createType0 = domain$0.ConnectDevice.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = domain$0.JamInfo.createFrom;
-const $$createType3 = domain$0.Track.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = domain$0.PlayerState.createFrom;
+const $$createType3 = domain$0.PlayerState.createFrom;

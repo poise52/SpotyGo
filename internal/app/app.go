@@ -10,6 +10,7 @@ import (
 
 	"spotygo/internal/api"
 	"spotygo/internal/domain"
+	"spotygo/internal/playback"
 	"spotygo/internal/service"
 	"spotygo/internal/soloist"
 	"spotygo/internal/storage"
@@ -61,13 +62,11 @@ func Run(embeddedAssets fs.FS) error {
 
 	soloistEngine := soloist.NewEngine(logger, bus, AppName)
 	soloistEngine.Configure(initialSettings)
-	if err := soloistEngine.Start(context.Background()); err != nil {
-		logger.Warn("soloist unavailable at startup", "error", err)
-	}
+	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus)
 
 	systemService := service.NewSystemService(AppName, AppVersion)
 	authService := service.NewAuthService(authClient)
-	playerService := service.NewPlayerService(soloistEngine, libraryClient)
+	playerService := service.NewPlayerService(player, soloistEngine, libraryClient)
 	libraryService := service.NewLibraryService(libraryClient)
 
 	applySettings := func(ctx context.Context, prev, next domain.AppSettings) error {
@@ -85,11 +84,7 @@ func Run(embeddedAssets fs.FS) error {
 			return nil
 		}
 
-		if err := soloistEngine.Restart(ctx, next); err != nil {
-			return err
-		}
-		bus.Emit(domain.EventPlayerState, soloistEngine.State())
-		return nil
+		return soloistEngine.Restart(ctx, next)
 	}
 
 	settingsService := service.NewSettingsService(settingsStore, applySettings, soloistEngine.Info)
@@ -113,6 +108,7 @@ func Run(embeddedAssets fs.FS) error {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 		OnShutdown: func() {
+			player.Close()
 			if err := soloistEngine.Close(); err != nil {
 				logger.Warn("soloist shutdown error", "error", err)
 			}
@@ -122,6 +118,12 @@ func Run(embeddedAssets fs.FS) error {
 	bus.SetApp(wailsApp)
 	authClient.SetURLOpener(wailsApp.Browser.OpenURL)
 	authService.SetURLOpener(wailsApp.Browser.OpenURL)
+
+	go func() {
+		if err := soloistEngine.Start(context.Background()); err != nil {
+			logger.Warn("soloist unavailable at startup", "error", err)
+		}
+	}()
 
 	go func() {
 		if _, err := authClient.RestoreSession(context.Background()); err != nil {

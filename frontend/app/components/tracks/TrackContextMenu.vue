@@ -120,7 +120,7 @@ function openSingleArtist() {
 
         <ContextMenuItem
           class="flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent"
-          @select="playerStore.addToQueue(track.uri)"
+          @select="playerStore.addToQueue(track)"
         >
           <ListEnd class="size-4 text-muted-foreground shrink-0" />
           <span>{{ t('menu.addToQueue') }}</span>

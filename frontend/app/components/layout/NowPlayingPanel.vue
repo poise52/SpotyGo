@@ -12,7 +12,7 @@ import {
 } from '@lucide/vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import { Skeleton } from '~/components/ui/skeleton'
-import type { Artist, Track } from '~/bindings/spotygo/internal/domain/models'
+import type { Artist } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists } from '~/utils/format'
 
 const playerStore = usePlayerStore()
@@ -32,7 +32,7 @@ const primaryArtist = computed<Artist | null>(() => {
   }
   return fromTrack
 })
-const nextTrack = computed<Track | null>(() => playerStore.effectiveQueue[0] ?? null)
+const nextTrack = computed(() => playerStore.nextTrack)
 
 function openCurrentAlbum() {
   const album = currentTrack.value?.album
@@ -43,19 +43,6 @@ function openCurrentAlbum() {
 function openArtistTarget(artist: Artist | null) {
   if (!artist?.uri) return
   void libraryStore.openArtist(artist)
-}
-
-function playNextTrack() {
-  if (!nextTrack.value) return
-  const ctxUri = playerStore.state.contextUri || ''
-  if (ctxUri.startsWith('spotify:playlist:') || ctxUri.startsWith('spotify:album:')) {
-    void playerStore.play(nextTrack.value.uri, ctxUri)
-    return
-  }
-  void playerStore.playTracks(
-    playerStore.effectiveQueue.map(tr => tr.uri),
-    nextTrack.value.uri,
-  )
 }
 </script>
 
@@ -159,7 +146,7 @@ function playNextTrack() {
               type="button"
               :aria-label="t('tracklist.addToQueue')"
               class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-              @click="playerStore.addToQueue(currentTrack.uri)"
+              @click="playerStore.addToQueue(currentTrack)"
             >
               <ListPlus class="size-4" />
             </button>
@@ -230,7 +217,7 @@ function playNextTrack() {
             <button
               type="button"
               class="w-full flex items-center gap-2.5 p-1.5 -mx-1.5 rounded-md text-left hover:bg-accent transition-colors cursor-pointer group"
-              @click="playNextTrack"
+              @click="playerStore.playQueued(nextTrack)"
             >
               <div class="relative size-10 rounded-sm overflow-hidden shrink-0 bg-accent">
                 <img

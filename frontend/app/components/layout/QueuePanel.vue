@@ -13,8 +13,8 @@ import {
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
 import { encode } from 'uqr'
 import { toast } from 'vue-sonner'
+import QueueTrackRow from '~/components/layout/QueueTrackRow.vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
-import { Skeleton } from '~/components/ui/skeleton'
 import type { Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
@@ -28,6 +28,16 @@ const activeTab = ref<PanelTab>('queue')
 const inviteOpen = ref(false)
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
+
+const queueSections = computed(() => [
+  { id: 'user', title: t('queue.userQueueSection'), tracks: playerStore.userQueue },
+  {
+    id: 'context',
+    title: playerStore.userQueue.length > 0 ? t('queue.contextSection') : t('queue.nextUp'),
+    tracks: playerStore.contextQueue,
+  },
+  { id: 'autoplay', title: t('queue.autoplaySection'), tracks: playerStore.autoplayQueue },
+].filter((section) => section.tracks.length > 0))
 
 const jamInfo = computed(() => playerStore.jamInfo)
 const jamTitle = computed(() => {
@@ -65,29 +75,6 @@ watch(
 onUnmounted(() => {
   if (copiedTimer) clearTimeout(copiedTimer)
 })
-
-function playUserQueueTrack(track: Track) {
-  void playerStore.playTracks(
-    playerStore.effectiveQueue.map(tr => tr.uri),
-    track.uri,
-  )
-}
-
-function playContextTrack(track: Track) {
-  const ctxUri = playerStore.state.contextUri || ''
-  if (ctxUri.startsWith('spotify:playlist:') || ctxUri.startsWith('spotify:album:')) {
-    void playerStore.play(track.uri, ctxUri)
-    return
-  }
-  void playerStore.playTracks(
-    playerStore.contextUpcoming.map(tr => tr.uri),
-    track.uri,
-  )
-}
-
-function playRecentTrack(track: Track) {
-  void playerStore.play(track.uri)
-}
 
 function openArtist(artist: Artist) {
   if (!artist.uri) return
@@ -335,25 +322,8 @@ function onJamControlChange(next: boolean) {
           </p>
         </div>
 
-        <template v-if="(playerStore.loadingApiQueue || playerStore.loadingContextQueue) && playerStore.effectiveQueue.length === 0">
-          <div class="flex flex-col gap-1">
-            <div class="px-2 flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                {{ t('queue.nextUp') }}
-              </p>
-            </div>
-            <div v-for="idx in 5" :key="idx" class="flex items-center gap-2.5 p-2">
-              <Skeleton class="size-10 rounded-sm shrink-0" />
-              <div class="flex-1 space-y-1.5 min-w-0">
-                <Skeleton class="h-3.5 w-3/4" />
-                <Skeleton class="h-3 w-1/2" />
-              </div>
-            </div>
-          </div>
-        </template>
-
         <div
-          v-else-if="playerStore.effectiveQueue.length === 0"
+          v-if="playerStore.upcoming.length === 0"
           class="flex flex-col gap-1"
         >
           <div class="px-2 flex items-center justify-between gap-2">
@@ -370,127 +340,38 @@ function onJamControlChange(next: boolean) {
         </div>
 
         <template v-else>
-          <div v-if="!playerStore.isJam && playerStore.userQueue.length > 0" class="flex flex-col gap-1">
+          <div v-for="section in queueSections" :key="section.id" class="flex flex-col gap-1">
             <div class="px-2 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <p class="text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
-                  {{ t('queue.userQueueSection') }}
+                  {{ section.title }}
                 </p>
                 <span class="text-[11px] text-muted-foreground tabular-nums shrink-0">
-                  {{ playerStore.userQueue.length }}
+                  {{ section.tracks.length }}
                 </span>
               </div>
 
               <button
+                v-if="section.id === 'user'"
                 type="button"
-                :disabled="playerStore.clearingQueue"
-                class="h-6 px-2 rounded-full text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer shrink-0"
-                @click="playerStore.clearUserQueue()"
+                class="h-6 px-2 rounded-full text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
+                @click="playerStore.clearQueue()"
               >
-                {{ playerStore.clearingQueue ? t('queue.clearing') : t('queue.clear') }}
+                {{ t('queue.clear') }}
               </button>
             </div>
 
-            <p class="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">
+            <p v-if="section.id === 'user'" class="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">
               {{ t('queue.userQueueHint') }}
             </p>
 
-            <TrackContextMenu
-              v-for="(track, index) in playerStore.userQueue"
-              :key="`uq-${track.uri}-${index}`"
+            <QueueTrackRow
+              v-for="(track, index) in section.tracks"
+              :key="track.queueId || `${track.uri}-${index}`"
               :track="track"
-            >
-              <button
-                type="button"
-                class="w-full flex items-center gap-2.5 p-2 rounded-md text-left hover:bg-accent/70 transition-colors cursor-pointer group"
-                @click="playUserQueueTrack(track)"
-              >
-                <img
-                  v-if="track.album?.imageUrl"
-                  :src="track.album.imageUrl"
-                  :alt="track.name"
-                  class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
-                  loading="lazy"
-                  decoding="async"
-                >
-                <div
-                  v-else
-                  class="size-10 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-                >
-                  <Music2 class="size-4" />
-                </div>
-
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                    {{ track.name }}
-                  </p>
-                  <p class="text-xs text-muted-foreground truncate">
-                    {{ formatArtists(track.artists) }}
-                  </p>
-                </div>
-
-                <span
-                  v-if="track.durationMs > 0"
-                  class="text-[11px] text-muted-foreground tabular-nums shrink-0"
-                >
-                  {{ formatDuration(track.durationMs) }}
-                </span>
-              </button>
-            </TrackContextMenu>
-          </div>
-
-          <div v-if="playerStore.contextUpcoming.length > 0" class="flex flex-col gap-1">
-            <div class="px-2 flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                {{ playerStore.userQueue.length > 0 ? t('queue.contextSection') : t('queue.nextUp') }}
-              </p>
-              <span class="text-[11px] text-muted-foreground tabular-nums">
-                {{ playerStore.contextUpcoming.length }}
-              </span>
-            </div>
-
-            <TrackContextMenu
-              v-for="(track, index) in playerStore.contextUpcoming"
-              :key="`ctx-${track.uri}-${index}`"
-              :track="track"
-            >
-              <button
-                type="button"
-                class="w-full flex items-center gap-2.5 p-2 rounded-md text-left hover:bg-accent/70 transition-colors cursor-pointer group"
-                @click="playContextTrack(track)"
-              >
-                <img
-                  v-if="track.album?.imageUrl"
-                  :src="track.album.imageUrl"
-                  :alt="track.name"
-                  class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
-                  loading="lazy"
-                  decoding="async"
-                >
-                <div
-                  v-else
-                  class="size-10 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-                >
-                  <Music2 class="size-4" />
-                </div>
-
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                    {{ track.name }}
-                  </p>
-                  <p class="text-xs text-muted-foreground truncate">
-                    {{ formatArtists(track.artists) }}
-                  </p>
-                </div>
-
-                <span
-                  v-if="track.durationMs > 0"
-                  class="text-[11px] text-muted-foreground tabular-nums shrink-0"
-                >
-                  {{ formatDuration(track.durationMs) }}
-                </span>
-              </button>
-            </TrackContextMenu>
+              @play="playerStore.playQueued"
+              @remove="playerStore.removeFromQueue"
+            />
           </div>
         </template>
       </div>
@@ -506,49 +387,14 @@ function onJamControlChange(next: boolean) {
           </p>
         </div>
 
-        <TrackContextMenu
-          v-for="(track, index) in playerStore.recentlyPlayed"
-          v-else
-          :key="`prev-${track.uri}-${index}`"
-          :track="track"
-        >
-          <button
-            type="button"
-            class="w-full flex items-center gap-2.5 p-2 rounded-md text-left hover:bg-accent/70 transition-colors cursor-pointer group"
-            @click="playRecentTrack(track)"
-          >
-            <img
-              v-if="track.album?.imageUrl"
-              :src="track.album.imageUrl"
-              :alt="track.name"
-              class="size-10 rounded-sm object-cover shrink-0 bg-secondary"
-              loading="lazy"
-              decoding="async"
-            >
-            <div
-              v-else
-              class="size-10 rounded-sm bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-            >
-              <Music2 class="size-4" />
-            </div>
-
-            <div class="min-w-0 flex-1">
-              <p class="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                {{ track.name }}
-              </p>
-              <p class="text-xs text-muted-foreground truncate">
-                {{ formatArtists(track.artists) }}
-              </p>
-            </div>
-
-            <span
-              v-if="track.durationMs > 0"
-              class="text-[11px] text-muted-foreground tabular-nums shrink-0"
-            >
-              {{ formatDuration(track.durationMs) }}
-            </span>
-          </button>
-        </TrackContextMenu>
+        <template v-else>
+          <QueueTrackRow
+            v-for="track in playerStore.recentlyPlayed"
+            :key="track.uri"
+            :track="track"
+            @play="playerStore.playTrack($event.uri)"
+          />
+        </template>
       </div>
     </div>
   </aside>

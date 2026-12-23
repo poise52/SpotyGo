@@ -19,7 +19,13 @@ type playlistsPageResp struct {
 
 type playlistTracksResp struct {
 	Items []struct {
-		Item  *spTrack `json:"item"`
+		Item *spTrack `json:"item"`
+	} `json:"items"`
+	Total int `json:"total"`
+}
+
+type savedTracksResp struct {
+	Items []struct {
 		Track *spTrack `json:"track"`
 	} `json:"items"`
 	Total int `json:"total"`
@@ -34,8 +40,10 @@ type savedAlbumsResp struct {
 
 type followedArtistsResp struct {
 	Artists struct {
-		Items []spArtist `json:"items"`
-		Total int        `json:"total"`
+		Items   []spArtist `json:"items"`
+		Cursors struct {
+			After string `json:"after"`
+		} `json:"cursors"`
 	} `json:"artists"`
 }
 
@@ -63,8 +71,8 @@ type recentlyPlayedResp struct {
 	} `json:"items"`
 }
 
-type playerQueueResp struct {
-	Queue []spTrack `json:"queue"`
+type severalTracksResp struct {
+	Tracks []*spTrack `json:"tracks"`
 }
 
 type connectDevicesResp struct {
@@ -109,22 +117,13 @@ func (c *Client) GetPlaylistTracks(ctx context.Context, playlistID string, offse
 	var resp playlistTracksResp
 	endpoint := fmt.Sprintf("/playlists/%s/items?offset=%d&limit=%d", url.PathEscape(id), offset, limit)
 	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
-		if !isHTTPStatus(err, http.StatusNotFound) {
-			return domain.TrackPage{}, err
-		}
-		legacyEndpoint := fmt.Sprintf("/playlists/%s/tracks?offset=%d&limit=%d", url.PathEscape(id), offset, limit)
-		if legacyErr := c.doJSON(ctx, http.MethodGet, legacyEndpoint, nil, &resp); legacyErr != nil {
-			return domain.TrackPage{}, legacyErr
-		}
+		return domain.TrackPage{}, err
 	}
 
 	imgSize := c.currentImageSize()
 	items := make([]domain.Track, 0, len(resp.Items))
 	for _, entry := range resp.Items {
 		track := entry.Item
-		if track == nil {
-			track = entry.Track
-		}
 		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, "spotify:track:") {
 			continue
 		}
@@ -147,7 +146,7 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 		offset = 0
 	}
 
-	var resp playlistTracksResp
+	var resp savedTracksResp
 	endpoint := fmt.Sprintf("/me/tracks?offset=%d&limit=%d", offset, limit)
 	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
 		return domain.TrackPage{}, err
@@ -156,10 +155,7 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 	imgSize := c.currentImageSize()
 	items := make([]domain.Track, 0, len(resp.Items))
 	for _, entry := range resp.Items {
-		track := entry.Item
-		if track == nil {
-			track = entry.Track
-		}
+		track := entry.Track
 		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, "spotify:track:") {
 			continue
 		}
@@ -212,14 +208,26 @@ func (c *Client) GetLibraryArtists(ctx context.Context, offset, limit int) ([]do
 		return []domain.Artist{}, nil
 	}
 
-	var resp followedArtistsResp
-	endpoint := fmt.Sprintf("/me/following?type=artist&limit=%d", limit)
-	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
-		return nil, err
-	}
-
 	imgSize := c.currentImageSize()
-	return mapWebArtists(resp.Artists.Items, imgSize), nil
+	artists := make([]domain.Artist, 0, limit)
+	after := ""
+	for {
+		var resp followedArtistsResp
+		endpoint := fmt.Sprintf("/me/following?type=artist&limit=%d", limit)
+		if after != "" {
+			endpoint += "&after=" + url.QueryEscape(after)
+		}
+		if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+			return nil, err
+		}
+		artists = append(artists, mapWebArtists(resp.Artists.Items, imgSize)...)
+
+		next := resp.Artists.Cursors.After
+		if next == "" || next == after || len(resp.Artists.Items) == 0 {
+			return artists, nil
+		}
+		after = next
+	}
 }
 
 func (c *Client) GetArtist(ctx context.Context, artistURI string) (domain.Artist, error) {
@@ -493,19 +501,23 @@ func (c *Client) GetRecentlyPlayed(ctx context.Context, limit int) ([]domain.Tra
 	return out, nil
 }
 
-func (c *Client) GetPlayerQueue(ctx context.Context) ([]domain.Track, error) {
-	var resp playerQueueResp
-	if err := c.doJSON(ctx, http.MethodGet, "/me/player/queue", nil, &resp); err != nil {
+func (c *Client) GetTracks(ctx context.Context, trackIDs []string) ([]domain.Track, error) {
+	if len(trackIDs) == 0 {
+		return []domain.Track{}, nil
+	}
+
+	var resp severalTracksResp
+	endpoint := "/tracks?ids=" + url.QueryEscape(strings.Join(trackIDs, ","))
+	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
 		return nil, err
 	}
 
 	imgSize := c.currentImageSize()
-	out := make([]domain.Track, 0, len(resp.Queue))
-	for _, raw := range resp.Queue {
-		if raw.IsLocal || !strings.HasPrefix(raw.URI, "spotify:track:") {
-			continue
+	out := make([]domain.Track, 0, len(resp.Tracks))
+	for _, raw := range resp.Tracks {
+		if raw != nil {
+			out = append(out, mapWebTrack(*raw, nil, imgSize))
 		}
-		out = append(out, mapWebTrack(raw, nil, imgSize))
 	}
 	return out, nil
 }
@@ -793,86 +805,33 @@ func (c *Client) RemoveTrackFromPlaylist(ctx context.Context, playlistURI, track
 	return err
 }
 
-func (c *Client) StartPlayback(ctx context.Context, contextURI string, uris []string, offsetURI string, positionMs int64, preferredDevice string) error {
-	ctxURI := strings.TrimSpace(contextURI)
-	offURI := strings.TrimSpace(offsetURI)
-	body := make(map[string]any, 4)
-	if positionMs > 0 {
-		body["position_ms"] = positionMs
-	}
-
-	if len(uris) > 0 {
-		cleanURIs := make([]string, 0, len(uris))
-		hasOffset := false
-		for _, raw := range uris {
-			u := strings.TrimSpace(raw)
-			if !strings.HasPrefix(u, "spotify:track:") {
-				continue
-			}
-			cleanURIs = append(cleanURIs, u)
-			if u == offURI {
-				hasOffset = true
-			}
-		}
-		if len(cleanURIs) == 0 {
-			return domain.ErrInvalidURI
-		}
-		body["uris"] = cleanURIs
-		if hasOffset {
-			body["offset"] = map[string]string{"uri": offURI}
-		}
-	} else if ctxURI != "" {
-		body["context_uri"] = ctxURI
-		if strings.HasPrefix(offURI, "spotify:track:") {
-			body["offset"] = map[string]string{"uri": offURI}
-		}
-	} else if offURI != "" {
-		body["uris"] = []string{offURI}
-	} else {
+func (c *Client) StartPlayback(ctx context.Context, request domain.PlaybackRequest) error {
+	body := make(map[string]any, 3)
+	switch {
+	case request.ContextURI != "":
+		body["context_uri"] = request.ContextURI
+	case len(request.TrackURIs) > 0:
+		body["uris"] = request.TrackURIs
+	default:
 		return domain.ErrInvalidURI
 	}
-
-	err := c.doJSON(ctx, http.MethodPut, "/me/player/play", body, nil)
-	if err == nil || !isHTTPStatus(err, http.StatusNotFound) {
-		return err
+	if request.OffsetURI != "" {
+		body["offset"] = map[string]string{"uri": request.OffsetURI}
 	}
 
-	devices, devErr := c.GetConnectDevices(ctx)
-	if devErr != nil || len(devices) == 0 {
-		return err
+	endpoint := "/me/player/play"
+	if request.DeviceID != "" {
+		endpoint += "?device_id=" + url.QueryEscape(request.DeviceID)
 	}
+	err := c.doJSON(ctx, http.MethodPut, endpoint, body, nil)
+	if isHTTPStatus(err, http.StatusNotFound) {
+		return fmt.Errorf("%w: %w", domain.ErrDeviceNotFound, err)
+	}
+	return err
+}
 
-	targetID := ""
-	pref := strings.TrimSpace(preferredDevice)
-	if pref != "" {
-		for _, d := range devices {
-			if d.ID != "" && strings.EqualFold(strings.TrimSpace(d.Name), pref) {
-				targetID = d.ID
-				break
-			}
-		}
-	}
-	if targetID == "" {
-		for _, d := range devices {
-			if d.ID != "" && d.IsActive {
-				targetID = d.ID
-				break
-			}
-		}
-	}
-	if targetID == "" {
-		for _, d := range devices {
-			if d.ID != "" {
-				targetID = d.ID
-				break
-			}
-		}
-	}
-	if targetID == "" {
-		return err
-	}
-
-	return c.doJSON(ctx, http.MethodPut, "/me/player/play?device_id="+url.QueryEscape(targetID), body, nil)
+func (c *Client) QueueTrack(ctx context.Context, trackURI string) error {
+	return c.doJSON(ctx, http.MethodPost, "/me/player/queue?uri="+url.QueryEscape(trackURI), nil, nil)
 }
 
 func (c *Client) GetConnectDevices(ctx context.Context) ([]domain.ConnectDevice, error) {

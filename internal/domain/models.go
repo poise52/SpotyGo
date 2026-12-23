@@ -12,6 +12,12 @@ const (
 type RepeatMode string
 
 const (
+	QueueSourceUser     = "queue"
+	QueueSourceContext  = "context"
+	QueueSourceAutoplay = "autoplay"
+)
+
+const (
 	RepeatOff     RepeatMode = "off"
 	RepeatContext RepeatMode = "context"
 	RepeatTrack   RepeatMode = "track"
@@ -34,14 +40,15 @@ type Album struct {
 }
 
 type Track struct {
-	ID         string   `json:"id"`
-	URI        string   `json:"uri"`
-	Name       string   `json:"name"`
-	Artists    []Artist `json:"artists"`
-	Album      Album    `json:"album"`
+	ID          string   `json:"id"`
+	URI         string   `json:"uri"`
+	Name        string   `json:"name"`
+	Artists     []Artist `json:"artists"`
+	Album       Album    `json:"album"`
 	DurationMs  int64    `json:"durationMs"`
 	Explicit    bool     `json:"explicit"`
 	QueueSource string   `json:"queueSource,omitempty"`
+	QueueID     string   `json:"queueId,omitempty"`
 }
 
 type Playlist struct {
@@ -69,20 +76,45 @@ type SearchResult struct {
 }
 
 type PlayerState struct {
-	Status      PlaybackStatus `json:"status"`
-	Track       *Track         `json:"track,omitempty"`
-	Queue       []Track        `json:"queue,omitempty"`
-	Previous    []Track        `json:"previous,omitempty"`
-	ContextURI  string         `json:"contextUri,omitempty"`
-	IsJam       bool           `json:"isJam"`
-	PositionMs  int64          `json:"positionMs"`
-	DurationMs  int64          `json:"durationMs"`
-	UpdatedAtMs int64          `json:"updatedAtMs"`
-	Volume      int            `json:"volume"`
+	Revision     uint64         `json:"revision"`
+	Status       PlaybackStatus `json:"status"`
+	Track        *Track         `json:"track,omitempty"`
+	Queue        []Track        `json:"queue,omitempty"`
+	Previous     []Track        `json:"previous,omitempty"`
+	ContextURI   string         `json:"contextUri,omitempty"`
+	IsJam        bool           `json:"isJam"`
+	PositionMs   int64          `json:"positionMs"`
+	DurationMs   int64          `json:"durationMs"`
+	UpdatedAtMs  int64          `json:"updatedAtMs"`
+	Volume       int            `json:"volume"`
 	Shuffle      bool           `json:"shuffle"`
 	SmartShuffle bool           `json:"smartShuffle"`
 	Repeat       RepeatMode     `json:"repeat"`
-	DeviceName  string         `json:"deviceName"`
+	DeviceName   string         `json:"deviceName"`
+}
+
+func (s PlayerState) PositionAt(nowMs int64) int64 {
+	if s.Status != StatusPlaying || s.UpdatedAtMs == 0 {
+		return s.PositionMs
+	}
+	position := s.PositionMs + max(0, nowMs-s.UpdatedAtMs)
+	if s.DurationMs > 0 {
+		return min(position, s.DurationMs)
+	}
+	return position
+}
+
+type EngineUpdate struct {
+	State        PlayerState
+	Active       bool
+	TrackStarted bool
+}
+
+type PlaybackRequest struct {
+	ContextURI string
+	TrackURIs  []string
+	OffsetURI  string
+	DeviceID   string
 }
 
 type JamMember struct {

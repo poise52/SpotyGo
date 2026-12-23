@@ -279,6 +279,7 @@ export enum PlaybackStatus {
 };
 
 export class PlayerState {
+    "revision": number;
     "status": PlaybackStatus;
     "track"?: Track | null;
     "queue"?: Track[];
@@ -296,6 +297,9 @@ export class PlayerState {
 
     /** Creates a new PlayerState instance. */
     constructor($$source: Partial<PlayerState> = {}) {
+        if (!("revision" in $$source)) {
+            this["revision"] = 0;
+        }
         if (!("status" in $$source)) {
             this["status"] = PlaybackStatus.$zero;
         }
@@ -334,18 +338,18 @@ export class PlayerState {
      * Creates a new PlayerState instance from a string or object.
      */
     static createFrom($$source: any = {}): PlayerState {
-        const $$createField1_0 = $$createType5;
-        const $$createField2_0 = $$createType6;
+        const $$createField2_0 = $$createType5;
         const $$createField3_0 = $$createType6;
+        const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("track" in $$parsedSource) {
-            $$parsedSource["track"] = $$createField1_0($$parsedSource["track"]);
+            $$parsedSource["track"] = $$createField2_0($$parsedSource["track"]);
         }
         if ("queue" in $$parsedSource) {
-            $$parsedSource["queue"] = $$createField2_0($$parsedSource["queue"]);
+            $$parsedSource["queue"] = $$createField3_0($$parsedSource["queue"]);
         }
         if ("previous" in $$parsedSource) {
-            $$parsedSource["previous"] = $$createField3_0($$parsedSource["previous"]);
+            $$parsedSource["previous"] = $$createField4_0($$parsedSource["previous"]);
         }
         return new PlayerState($$parsedSource as Partial<PlayerState>);
     }
@@ -493,6 +497,7 @@ export class Track {
     "durationMs": number;
     "explicit": boolean;
     "queueSource"?: string;
+    "queueId"?: string;
 
     /** Creates a new Track instance. */
     constructor($$source: Partial<Track> = {}) {

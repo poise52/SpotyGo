@@ -18,6 +18,8 @@ import { Skeleton } from '~/components/ui/skeleton'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists, formatDuration } from '~/utils/format'
 
+const PREFETCH_ROWS = 15
+
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const { t, formatTrackCount } = useI18n()
@@ -82,13 +84,9 @@ const albumYear = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?
 const albumArtists = computed(() => (isAlbumView.value ? (libraryStore.activeAlbum?.artists ?? []) : []))
 const displayedCount = computed(() => libraryStore.totalTracks || libraryStore.tracks.length)
 
-const isCurrentContextActive = computed(() => {
-  if (!libraryStore.tracks.length) return false
-  if (libraryStore.activeContextUri && playerStore.state.contextUri === libraryStore.activeContextUri) {
-    return true
-  }
-  return libraryStore.tracks.some(tr => playerStore.isCurrentTrack(tr.uri))
-})
+const isCurrentContextActive = computed(() =>
+  Boolean(libraryStore.activeContextUri) && playerStore.state.contextUri === libraryStore.activeContextUri,
+)
 
 const isCurrentContextPlaying = computed(() => isCurrentContextActive.value && playerStore.isPlaying)
 
@@ -124,42 +122,39 @@ watch(
   },
 )
 
+const isNativeContext = computed(() =>
+  libraryStore.activeView === 'playlist' || libraryStore.activeView === 'album',
+)
+
+watch(
+  [() => virtualRows.value.at(-1)?.index ?? -1, () => libraryStore.tracks.length],
+  ([lastVisible, loaded]) => {
+    if (lastVisible >= loaded - PREFETCH_ROWS) void libraryStore.loadMoreTracks()
+  },
+)
+
+function playFrom(trackUri = '') {
+  if (isNativeContext.value) {
+    void playerStore.playContext(libraryStore.activeContextUri, trackUri)
+    return
+  }
+  void playerStore.playTracks(libraryStore.tracks, trackUri, libraryStore.activeContextUri)
+}
+
 function playRow(track: Track) {
   if (playerStore.isCurrentTrack(track.uri)) {
-    playerStore.togglePlay()
+    void playerStore.togglePlay()
     return
   }
-  if (libraryStore.activeView === 'playlist' || libraryStore.activeView === 'album') {
-    void playerStore.play(track.uri, libraryStore.activeContextUri)
-    return
-  }
-  void playerStore.playTracks(libraryStore.tracks.map(tr => tr.uri), track.uri)
+  playFrom(track.uri)
 }
 
 function playHeaderAction() {
   if (isCurrentContextActive.value) {
-    playerStore.togglePlay()
+    void playerStore.togglePlay()
     return
   }
-  if (libraryStore.activeView === 'playlist' && activePlaylistUri.value) {
-    const first = libraryStore.tracks[0]
-    if (first) {
-      void playerStore.play(first.uri, activePlaylistUri.value)
-    } else {
-      void playerStore.play(activePlaylistUri.value, activePlaylistUri.value)
-    }
-    return
-  }
-  if (libraryStore.activeView === 'album' && libraryStore.activeContextUri) {
-    void playerStore.play(
-      libraryStore.tracks[0]?.uri || libraryStore.activeContextUri,
-      libraryStore.activeContextUri,
-    )
-    return
-  }
-  const first = libraryStore.tracks[0]
-  if (!first) return
-  void playerStore.playTracks(libraryStore.tracks.map(tr => tr.uri), first.uri)
+  playFrom()
 }
 
 function isLiked(uri: string): boolean {
@@ -449,7 +444,7 @@ function isLiked(uri: string): boolean {
                   type="button"
                   :aria-label="t('tracklist.addToQueue')"
                   class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 size-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
-                  @click.stop="playerStore.addToQueue(row.track.uri)"
+                  @click.stop="playerStore.addToQueue(row.track)"
                 >
                   <ListPlus class="size-4" />
                 </button>
@@ -513,7 +508,7 @@ function isLiked(uri: string): boolean {
                   type="button"
                   :aria-label="t('common.playAlbum')"
                   class="size-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center absolute right-2 bottom-2 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:scale-[1.05] active:scale-95 transition-[opacity,transform] duration-150 cursor-pointer"
-                  @click.stop="playerStore.play(album.uri, album.uri)"
+                  @click.stop="playerStore.playContext(album.uri)"
                 >
                   <Play class="size-4 fill-current ml-0.5" />
                 </button>
