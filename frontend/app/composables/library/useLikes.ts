@@ -23,6 +23,10 @@ export function useLikes() {
     likedMap.value = { ...likedMap.value, ...Object.fromEntries(known) }
   }
 
+  async function checkUnknownLikes(uris: string[]) {
+    await checkLiked(uris.filter((uri) => !(uri in likedMap.value)))
+  }
+
   async function toggleLike(uri: string) {
     if (!uri) return
     const next = !likedMap.value[uri]
@@ -34,5 +38,5 @@ export function useLikes() {
     }
   }
 
-  return { likedMap, markLiked, checkLiked, toggleLike }
+  return { likedMap, markLiked, checkLiked, checkUnknownLikes, toggleLike }
 }

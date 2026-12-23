@@ -65,12 +65,16 @@ watch(
   },
 )
 
+const playerTrackUris = computed(() =>
+  [playerStore.currentTrack, ...playerStore.recentlyPlayed, ...playerStore.upcoming]
+    .flatMap((track) => track?.uri ?? [])
+    .join(' '),
+)
+
 watch(
-  [() => playerStore.currentTrack?.uri, () => authStore.isAuthenticated],
-  ([uri, authenticated]) => {
-    if (!uri || !authenticated) return
-    if (uri in libraryStore.likedMap) return
-    void libraryStore.checkLiked([uri])
+  [playerTrackUris, () => authStore.isAuthenticated],
+  ([uris, authenticated]) => {
+    if (uris && authenticated) void libraryStore.checkUnknownLikes(uris.split(' '))
   },
   { immediate: true },
 )

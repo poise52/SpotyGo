@@ -217,7 +217,7 @@ export const useLibraryStore = defineStore('library', () => {
     loadingMoreTracks: pager.loadingMoreTracks,
     loadMoreTracks: pager.loadMoreTracks,
     likedMap: likes.likedMap,
-    checkLiked: likes.checkLiked,
+    checkUnknownLikes: likes.checkUnknownLikes,
     toggleLike: likes.toggleLike,
     sidebarFilter,
     activeView,
