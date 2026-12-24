@@ -179,14 +179,14 @@ func TestSetLikedQueryParamAndFallback(t *testing.T) {
 	if err := c.SetLiked(context.Background(), "spotify:track:t1", true); err != nil {
 		t.Fatal(err)
 	}
-	if bodyLen != 0 || queryURI != "spotify:track:t1" || !c.likedCache["spotify:track:t1"] {
+	if bodyLen != 0 || queryURI != "spotify:track:t1" || !c.likedCache["spotify:track:t1"].liked {
 		t.Fatalf("unexpected PUT /me/library: bodyLen=%d query=%q", bodyLen, queryURI)
 	}
 
 	if err := c.SetLiked(context.Background(), "spotify:track:t1", false); err != nil {
 		t.Fatal(err)
 	}
-	if !legacyCalled.Load() || c.likedCache["spotify:track:t1"] {
+	if !legacyCalled.Load() || c.likedCache["spotify:track:t1"].liked {
 		t.Fatalf("expected legacy fallback and cache clear")
 	}
 }

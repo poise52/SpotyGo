@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ArrowRight, Disc3, ListPlus, Loader2, Music2, Search, UserRound } from '@lucide/vue'
-import { toast } from 'vue-sonner'
 import {
   CommandDialog,
   CommandGroup,
@@ -23,6 +22,7 @@ const emit = defineEmits<{
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const { t } = useI18n()
+const reportFailure = useFailureToast()
 
 const query = ref('')
 const loading = ref(false)
@@ -74,7 +74,7 @@ watch(query, (next) => {
       results.value = res
     } catch (err) {
       if (seq === requestSeq) {
-        toast.error(t('toast.searchError', { err: String(err) }))
+        reportFailure(err, 'toast.searchError')
       }
     } finally {
       if (seq === requestSeq) {

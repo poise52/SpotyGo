@@ -42,20 +42,6 @@ watch(
   { immediate: true },
 )
 
-const playerTrackUris = computed(() =>
-  [playerStore.currentTrack, ...playerStore.recentlyPlayed, ...playerStore.upcoming]
-    .flatMap((track) => track?.uri ?? [])
-    .join(' '),
-)
-
-watch(
-  [playerTrackUris, () => authStore.isAuthenticated],
-  ([uris, authenticated]) => {
-    if (uris && authenticated) void libraryStore.checkUnknownLikes(uris.split(' '))
-  },
-  { immediate: true },
-)
-
 function handleKeydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()

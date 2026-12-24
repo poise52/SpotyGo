@@ -24,6 +24,7 @@ import {
   ContextMenuTrigger,
 } from 'reka-ui'
 import type { Artist } from '~/bindings/spotygo/internal/domain/models'
+import { useLikeLookup } from '~/composables/library/useLikeLookup'
 import { trackShareUrl } from '~/utils/spotifyLink'
 
 const libraryStore = useLibraryStore()
@@ -36,6 +37,8 @@ const track = computed(() => target.value?.track)
 const isLiked = computed(() => Boolean(track.value && libraryStore.likedMap[track.value.uri]))
 const artistsWithUri = computed(() => (track.value?.artists ?? []).filter((a): a is Artist => Boolean(a.uri)))
 const showRemove = computed(() => Boolean(target.value?.playlistUri && target.value.canRemoveFromPlaylist))
+
+useLikeLookup(() => [track.value?.uri])
 
 const shareUrl = computed(() => (track.value ? trackShareUrl(track.value) : ''))
 

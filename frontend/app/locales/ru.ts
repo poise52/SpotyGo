@@ -255,6 +255,7 @@ export const ru: Record<MessageKey, string> = {
   'toast.jamEnded': 'Джем завершён',
   'toast.jamLeft': 'Вы вышли из джема',
   'toast.jamLeaveInSpotify': 'Выйти из джема можно только в приложении Spotify',
+  'toast.throttled': 'Spotify временно ограничил запросы. Попробуй чуть позже',
   'toast.jamBlocksPlayback': 'Сейчас активен джем. Выйди из него в Spotify, чтобы включить своё',
   'toast.jamLeaveFailed': 'Не удалось покинуть джем: {err}',
   'toast.playerStateFailed': 'Не удалось получить состояние плеера: {err}',

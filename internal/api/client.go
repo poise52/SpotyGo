@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,13 +21,22 @@ type apiError struct {
 	Method  string
 	Path    string
 	Message string
+	Reason  string
+
+	RetryAfter time.Duration
 }
 
 func (e *apiError) Error() string {
-	if e.Message != "" {
-		return fmt.Sprintf("spotify api %s %s returned %d: %s", e.Method, e.Path, e.Status, e.Message)
+	text := fmt.Sprintf("spotify api %s %s returned %d", e.Method, e.Path, e.Status)
+	for _, detail := range []string{e.Message, e.Reason} {
+		if detail != "" {
+			text += ": " + detail
+		}
 	}
-	return fmt.Sprintf("spotify api %s %s returned %d", e.Method, e.Path, e.Status)
+	if e.RetryAfter > 0 {
+		text += fmt.Sprintf(", retry after %s", e.RetryAfter.Round(time.Second))
+	}
+	return text
 }
 
 func isHTTPStatus(err error, codes ...int) bool {
@@ -47,12 +56,31 @@ type spotifyErrorEnvelope struct {
 	Error struct {
 		Status  int    `json:"status"`
 		Message string `json:"message"`
+		Reason  string `json:"reason"`
 	} `json:"error"`
 }
 
+func newAPIError(method, pathAndQuery string, resp response) *apiError {
+	var parsed spotifyErrorEnvelope
+	_ = json.Unmarshal(resp.body, &parsed)
+	failure := &apiError{
+		Status:  resp.status,
+		Method:  method,
+		Path:    pathAndQuery,
+		Message: strings.TrimSpace(parsed.Error.Message),
+		Reason:  parsed.Error.Reason,
+	}
+	if resp.status == http.StatusTooManyRequests {
+		failure.RetryAfter = parseRetryAfter(resp.header)
+	}
+	return failure
+}
+
 type Client struct {
+	log        *slog.Logger
 	auth       domain.AuthProvider
 	httpClient *http.Client
+	throttle   *throttle
 	baseURL    string
 	previewURL string
 	previews   sync.Map
@@ -61,20 +89,24 @@ type Client struct {
 	imageSize string
 
 	likedMu     sync.RWMutex
-	likedCache  map[string]bool
+	likedCache  map[string]likedState
 	likedWarmed bool
+	likedCheck  chan struct{}
 }
 
 var _ domain.LibraryProvider = (*Client)(nil)
 
-func NewClient(auth domain.AuthProvider) *Client {
+func NewClient(log *slog.Logger, auth domain.AuthProvider) *Client {
 	return &Client{
+		log:        log,
 		auth:       auth,
 		httpClient: newHTTPClient(),
+		throttle:   newThrottle(),
 		baseURL:    spotifyWebAPIBase,
 		previewURL: spotifyOEmbedURL,
 		imageSize:  "medium",
-		likedCache: make(map[string]bool),
+		likedCache: make(map[string]likedState),
+		likedCheck: make(chan struct{}, 1),
 	}
 }
 
@@ -98,6 +130,7 @@ func (c *Client) ResetSession() {
 	clear(c.likedCache)
 	c.likedWarmed = false
 	c.likedMu.Unlock()
+	c.throttle.reset()
 }
 
 func (c *Client) currentImageSize() string {
@@ -125,7 +158,8 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 		endpoint = base + endpoint
 	}
 
-	throttled, refreshed := false, false
+	limitPath := throttlePath(pathAndQuery)
+	attempts, refreshed := 0, false
 	for {
 		token, err := c.auth.AccessToken(ctx)
 		if err != nil {
@@ -136,23 +170,27 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 		if bodyBytes != nil {
 			header.Set("Content-Type", "application/json")
 		}
+		release, err := c.throttle.enter(ctx, method, limitPath)
+		if err != nil {
+			return err
+		}
 		resp, err := c.send(ctx, method, endpoint, header, bodyBytes)
+		release()
 		if err != nil {
 			return fmt.Errorf("spotify api %s %s: %w", method, pathAndQuery, err)
 		}
 
-		if resp.status == http.StatusTooManyRequests && !throttled {
-			throttled = true
-			retryAfter, _ := strconv.Atoi(resp.header.Get("Retry-After"))
-			if retryAfter <= 0 || retryAfter > 2 {
-				retryAfter = 1
+		if resp.status == http.StatusTooManyRequests {
+			attempts++
+			limited := newAPIError(method, pathAndQuery, resp)
+			quota := limited.Reason == quotaExceeded
+			c.throttle.pause(limitPath, limited.RetryAfter, quota)
+			c.log.Warn("spotify api throttled",
+				"method", method, "path", limitPath, "quota", quota, "retryAfter", limited.RetryAfter, "attempt", attempts)
+			if attempts >= throttleAttempts {
+				return limited
 			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Duration(retryAfter) * time.Second):
-				continue
-			}
+			continue
 		}
 
 		if resp.status == http.StatusUnauthorized {
@@ -166,14 +204,7 @@ func (c *Client) doJSON(ctx context.Context, method, pathAndQuery string, reqBod
 			continue
 		}
 		if resp.status < 200 || resp.status >= 300 {
-			var parsed spotifyErrorEnvelope
-			_ = json.Unmarshal(resp.body, &parsed)
-			return &apiError{
-				Status:  resp.status,
-				Method:  method,
-				Path:    pathAndQuery,
-				Message: strings.TrimSpace(parsed.Error.Message),
-			}
+			return newAPIError(method, pathAndQuery, resp)
 		}
 
 		if out == nil || len(resp.body) == 0 || resp.status == http.StatusNoContent {

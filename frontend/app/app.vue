@@ -2,6 +2,7 @@
 import '@wailsio/runtime'
 import 'vue-sonner/style.css'
 import { toast } from 'vue-sonner'
+import { useLikeLookup } from '~/composables/library/useLikeLookup'
 import type { AuthStatus, PlayerState } from '~/bindings/spotygo/internal/domain/models'
 import type { AppErrorPayload } from '~/types/events'
 
@@ -21,6 +22,8 @@ watch(
   },
   { immediate: true },
 )
+
+useLikeLookup(() => (authStore.isAuthenticated ? [playerStore.currentTrack?.uri, playerStore.nextTrack?.uri] : []))
 
 useWailsEvent<AuthStatus>('auth:changed', (status) => {
   authStore.setStatus(status)

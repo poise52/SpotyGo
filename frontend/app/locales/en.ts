@@ -253,6 +253,7 @@ export const en = {
   'toast.jamEnded': 'Jam ended',
   'toast.jamLeft': 'Left Jam',
   'toast.jamLeaveInSpotify': 'You can leave this Jam only in the Spotify app',
+  'toast.throttled': 'Spotify is limiting requests right now. Try again a bit later',
   'toast.jamBlocksPlayback': 'A Jam is active. Leave it in Spotify to play something else',
   'toast.jamLeaveFailed': 'Failed to leave Jam: {err}',
   'toast.playerStateFailed': 'Failed to fetch player state: {err}',

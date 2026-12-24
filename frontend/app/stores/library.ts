@@ -19,6 +19,7 @@ const RESTRICTED_STATUS = /returned (403|404)\b/
 export const useLibraryStore = defineStore('library', () => {
   const { t } = useI18n()
   const run = useCommand()
+  const reportFailure = useFailureToast()
 
   const sidebarFilter = ref<SidebarFilter>('all')
   const activeView = ref<LibraryView>('home')
@@ -87,7 +88,7 @@ export const useLibraryStore = defineStore('library', () => {
       await pager.open((offset) => LibraryService.GetPlaylistTracks(playlist.uri, offset, TRACK_PAGE_SIZE))
     } catch (err) {
       if (!RESTRICTED_STATUS.test(String(err))) {
-        toast.error(t('toast.loadPlaylistTracksFailed', { err: String(err) }))
+        reportFailure(err, 'toast.loadPlaylistTracksFailed')
         return
       }
       playlistRestricted.value = true
@@ -148,7 +149,7 @@ export const useLibraryStore = defineStore('library', () => {
       searchResults.value = result
       void likes.checkLiked(result.tracks.map((track) => track.uri))
     } catch (err) {
-      if (seq === viewSeq) toast.error(t('toast.searchError', { err: String(err) }))
+      if (seq === viewSeq) reportFailure(err, 'toast.searchError')
     } finally {
       if (seq === viewSeq) searching.value = false
     }

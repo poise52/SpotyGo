@@ -128,7 +128,7 @@ func (c *Client) GetPlaylistTracks(ctx context.Context, playlistID string, offse
 	items := make([]domain.Track, 0, len(resp.Items))
 	for _, entry := range resp.Items {
 		track := entry.Item
-		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, "spotify:track:") {
+		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, trackURIPrefix) {
 			continue
 		}
 		items = append(items, mapWebTrack(*track, nil, imgSize))
@@ -160,18 +160,14 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 	items := make([]domain.Track, 0, len(resp.Items))
 	for _, entry := range resp.Items {
 		track := entry.Track
-		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, "spotify:track:") {
+		if track == nil || track.IsLocal || !strings.HasPrefix(track.URI, trackURIPrefix) {
 			continue
 		}
 		items = append(items, mapWebTrack(*track, nil, imgSize))
 	}
 
-	if len(items) > 0 {
-		c.likedMu.Lock()
-		for _, t := range items {
-			c.likedCache[t.URI] = true
-		}
-		c.likedMu.Unlock()
+	for _, track := range items {
+		c.rememberLiked(track.URI, true)
 	}
 
 	return domain.TrackPage{
@@ -379,7 +375,7 @@ func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, 
 				return
 			}
 			for _, raw := range searchResp.Tracks.Items {
-				if raw.IsLocal || !strings.HasPrefix(raw.URI, "spotify:track:") {
+				if raw.IsLocal || !strings.HasPrefix(raw.URI, trackURIPrefix) {
 					continue
 				}
 				track := mapWebTrack(raw, nil, imgSize)
@@ -422,7 +418,7 @@ func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, 
 				}
 				bucket := make([]domain.Track, 0, len(page.Items))
 				for _, raw := range page.Items {
-					if raw.IsLocal || !strings.HasPrefix(raw.URI, "spotify:track:") {
+					if raw.IsLocal || !strings.HasPrefix(raw.URI, trackURIPrefix) {
 						continue
 					}
 					bucket = append(bucket, mapWebTrack(raw, &meta, imgSize))
@@ -493,7 +489,7 @@ func (c *Client) GetRecentlyPlayed(ctx context.Context, limit int) ([]domain.Tra
 	seen := make(map[string]struct{}, len(resp.Items))
 	out := make([]domain.Track, 0, len(resp.Items))
 	for _, item := range resp.Items {
-		if item.Track.IsLocal || !strings.HasPrefix(item.Track.URI, "spotify:track:") {
+		if item.Track.IsLocal || !strings.HasPrefix(item.Track.URI, trackURIPrefix) {
 			continue
 		}
 		if _, ok := seen[item.Track.URI]; ok {
@@ -567,152 +563,11 @@ func (c *Client) GetTopTracks(ctx context.Context, limit int) ([]domain.Track, e
 	imgSize := c.currentImageSize()
 	out := make([]domain.Track, 0, len(resp.Items))
 	for _, raw := range resp.Items {
-		if !raw.IsLocal && strings.HasPrefix(raw.URI, "spotify:track:") {
+		if !raw.IsLocal && strings.HasPrefix(raw.URI, trackURIPrefix) {
 			out = append(out, mapWebTrack(raw, nil, imgSize))
 		}
 	}
 	return out, nil
-}
-
-func (c *Client) warmLikedCache(ctx context.Context) {
-	c.likedMu.RLock()
-	warmed := c.likedWarmed
-	c.likedMu.RUnlock()
-	if warmed {
-		return
-	}
-
-	for page := 0; page < 4; page++ {
-		res, err := c.GetLikedTracks(ctx, page*50, 50)
-		if err != nil {
-			return
-		}
-		if len(res.Items) < 50 || (res.Total > 0 && (page+1)*50 >= res.Total) {
-			break
-		}
-	}
-
-	c.likedMu.Lock()
-	c.likedWarmed = true
-	c.likedMu.Unlock()
-}
-
-func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
-	result := make(map[string]bool, len(uris))
-	uniqueURIs := make([]string, 0, len(uris))
-	uniqueIDs := make([]string, 0, len(uris))
-	seen := make(map[string]struct{}, len(uris))
-
-	for _, rawURI := range uris {
-		uri := strings.TrimSpace(rawURI)
-		if !strings.HasPrefix(uri, "spotify:track:") {
-			continue
-		}
-		id := extractID(uri)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[uri]; ok {
-			continue
-		}
-		seen[uri] = struct{}{}
-		uniqueURIs = append(uniqueURIs, uri)
-		uniqueIDs = append(uniqueIDs, id)
-	}
-
-	if len(uniqueURIs) == 0 {
-		return result, nil
-	}
-
-	const batchSize = 20
-	useLegacy := false
-	useCacheOnly := false
-
-	for start := 0; start < len(uniqueURIs); start += batchSize {
-		end := min(start+batchSize, len(uniqueURIs))
-		batchURIs := uniqueURIs[start:end]
-		batchIDs := uniqueIDs[start:end]
-
-		var flags []bool
-		if !useLegacy && !useCacheOnly {
-			endpoint := "/me/library/contains?uris=" + url.QueryEscape(strings.Join(batchURIs, ","))
-			err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &flags)
-			if err != nil {
-				if isHTTPStatus(err, http.StatusForbidden, http.StatusNotFound) {
-					useLegacy = true
-				} else {
-					return nil, err
-				}
-			}
-		}
-
-		if useLegacy && !useCacheOnly {
-			endpoint := "/me/tracks/contains?ids=" + url.QueryEscape(strings.Join(batchIDs, ","))
-			err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &flags)
-			if err != nil {
-				if isHTTPStatus(err, http.StatusForbidden, http.StatusNotFound) {
-					useCacheOnly = true
-				} else {
-					return nil, err
-				}
-			}
-		}
-
-		if useCacheOnly {
-			c.warmLikedCache(ctx)
-			c.likedMu.RLock()
-			for _, u := range uniqueURIs {
-				result[u] = c.likedCache[u]
-			}
-			c.likedMu.RUnlock()
-			return result, nil
-		}
-
-		c.likedMu.Lock()
-		for i, liked := range flags {
-			if i < len(batchURIs) {
-				u := batchURIs[i]
-				result[u] = liked
-				c.likedCache[u] = liked
-			}
-		}
-		c.likedMu.Unlock()
-	}
-
-	return result, nil
-}
-
-func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
-	trimmed := strings.TrimSpace(uri)
-	if !strings.HasPrefix(trimmed, "spotify:track:") {
-		return domain.ErrInvalidURI
-	}
-	id := extractID(trimmed)
-	if id == "" {
-		return domain.ErrInvalidURI
-	}
-
-	method := http.MethodDelete
-	if liked {
-		method = http.MethodPut
-	}
-
-	endpoint := "/me/library?uris=" + url.QueryEscape(trimmed)
-	err := c.doJSON(ctx, method, endpoint, nil, nil)
-	if err != nil {
-		if !isHTTPStatus(err, http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound) {
-			return err
-		}
-		legacyEndpoint := "/me/tracks?ids=" + url.QueryEscape(id)
-		if legacyErr := c.doJSON(ctx, method, legacyEndpoint, nil, nil); legacyErr != nil {
-			return legacyErr
-		}
-	}
-
-	c.likedMu.Lock()
-	c.likedCache[trimmed] = liked
-	c.likedMu.Unlock()
-	return nil
 }
 
 func (c *Client) AddTrackToPlaylist(ctx context.Context, playlistURI, trackURI string) error {
@@ -721,7 +576,7 @@ func (c *Client) AddTrackToPlaylist(ctx context.Context, playlistURI, trackURI s
 		return domain.ErrInvalidURI
 	}
 	tURI := strings.TrimSpace(trackURI)
-	if !strings.HasPrefix(tURI, "spotify:track:") {
+	if !strings.HasPrefix(tURI, trackURIPrefix) {
 		return domain.ErrInvalidURI
 	}
 
@@ -741,7 +596,7 @@ func (c *Client) RemoveTrackFromPlaylist(ctx context.Context, playlistURI, track
 		return domain.ErrInvalidURI
 	}
 	tURI := strings.TrimSpace(trackURI)
-	if !strings.HasPrefix(tURI, "spotify:track:") {
+	if !strings.HasPrefix(tURI, trackURIPrefix) {
 		return domain.ErrInvalidURI
 	}
 

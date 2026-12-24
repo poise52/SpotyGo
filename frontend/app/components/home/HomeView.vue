@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AudioLines, Disc3, Heart, Music2, Pause, Play, UserRound } from '@lucide/vue'
 import PlaylistCard from '~/components/playlists/PlaylistCard.vue'
+import { useLikeLookup } from '~/composables/library/useLikeLookup'
 import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Playlist, Track } from '~/bindings/spotygo/internal/domain/models'
@@ -93,6 +94,8 @@ function playRecent(track: Track) {
   }
   void playerStore.playTrack(track.uri)
 }
+
+useLikeLookup(() => playerStore.recentlyPlayed.map((track) => track.uri))
 
 function isLiked(uri: string): boolean {
   return Boolean(uri && libraryStore.likedMap[uri])

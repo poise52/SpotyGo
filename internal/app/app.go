@@ -77,7 +77,7 @@ func Run(embeddedAssets fs.FS) error {
 	authClient := api.NewAuthClient(logger, tokenStore, bus)
 	authClient.Configure(initialSettings.SpotifyClientID, initialSettings.OAuthRedirectPort)
 
-	libraryClient := api.NewClient(authClient)
+	libraryClient := api.NewClient(logger, authClient)
 	libraryClient.SetImageSize(initialSettings.ImageSize)
 
 	soloistEngine := soloist.NewEngine(logger, bus, volumeStore, AppName)

@@ -7,6 +7,8 @@ import (
 	"spotygo/internal/domain"
 )
 
+const trackURIPrefix = "spotify:track:"
+
 type spImage struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`
@@ -150,7 +152,7 @@ func mapWebTrack(t spTrack, fallbackAlbum *domain.Album, imageSize string) domai
 	}
 	uri := t.URI
 	if uri == "" && id != "" {
-		uri = "spotify:track:" + id
+		uri = trackURIPrefix + id
 	}
 	album := mapWebAlbum(t.Album, imageSize)
 	if fallbackAlbum != nil && album.ID == "" {

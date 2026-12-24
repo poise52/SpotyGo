@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -35,7 +36,7 @@ func (f *fakeAuth) RefreshAccessToken(context.Context, string) (string, error) {
 }
 
 func newTestClient(baseURL string, userID string) *Client {
-	c := NewClient(&fakeAuth{
+	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{
 		token: "test-token",
 		status: domain.AuthStatus{
 			Authenticated: true,
@@ -81,33 +82,8 @@ func TestDoJSONErrorParsingAndStatusHelpers(t *testing.T) {
 	}
 }
 
-func TestDoJSONRetryAfter429(t *testing.T) {
-	var attempts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if attempts.Add(1) == 1 {
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
-
-	c := newTestClient(srv.URL, "me")
-	var out struct {
-		OK bool `json:"ok"`
-	}
-	if err := c.doJSON(context.Background(), http.MethodGet, "/retry", nil, &out); err != nil {
-		t.Fatalf("expected retry to succeed, got %v", err)
-	}
-	if !out.OK || attempts.Load() != 2 {
-		t.Fatalf("expected 2 attempts and ok=true, got attempts=%d ok=%v", attempts.Load(), out.OK)
-	}
-}
-
 func TestSetImageSize(t *testing.T) {
-	c := NewClient(&fakeAuth{})
+	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{})
 	cases := []struct {
 		in   string
 		want string

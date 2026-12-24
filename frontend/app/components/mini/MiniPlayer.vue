@@ -10,7 +10,6 @@ import { formatArtists } from '~/utils/format'
 
 const authStore = useAuthStore()
 const playerStore = usePlayerStore()
-const libraryStore = useLibraryStore()
 const settingsStore = useSettingsStore()
 const { t } = useI18n()
 const { openMain } = useWindowSwitch()
@@ -22,14 +21,6 @@ const coverUrl = computed(() => track.value?.album?.imageUrl ?? '')
 const coverColor = useCoverColor(coverUrl)
 const title = computed(() =>
   track.value ? `${track.value.name} • ${formatArtists(track.value.artists)}` : t('player.nothingPlaying'),
-)
-
-watch(
-  () => (authStore.isAuthenticated ? track.value?.uri : undefined),
-  (uri) => {
-    if (uri) void libraryStore.checkUnknownLikes([uri])
-  },
-  { immediate: true },
 )
 
 watch(
