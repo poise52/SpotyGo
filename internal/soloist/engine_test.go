@@ -94,7 +94,7 @@ func newConnectedTestEngine(t *testing.T) (*Engine, *testEventBus, <-chan map[st
 	conn.SetReadLimit(1 << 20)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	eng := NewEngine(logger, bus, "SpotyGo-Test")
+	eng := NewEngine(logger, bus, &memoryVolume{percent: domain.DefaultVolume}, "SpotyGo-Test")
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -504,27 +504,23 @@ func TestNormalizeSoloistSettingsAndArgs(t *testing.T) {
 		AudioDevice:         "  Speakers  ",
 		SoloistPath:         "  /tmp/soloist  ",
 		VolumeNormalization: "LOUD",
-		InitialVolume:       180,
 		ExclusiveAudio:      true,
 	})
-	if got.AudioDevice != "Speakers" || got.SoloistPath != "/tmp/soloist" || got.VolumeNormalization != "loud" || got.InitialVolume != 100 {
+	if got.AudioDevice != "Speakers" || got.SoloistPath != "/tmp/soloist" || got.VolumeNormalization != "loud" {
 		t.Fatalf("unexpected normalized settings: %+v", got)
 	}
 
-	gotLow := normalizeSoloistSettings(domain.AppSettings{
-		VolumeNormalization: "bogus",
-		InitialVolume:       -5,
-	})
-	if gotLow.VolumeNormalization != "auto" || gotLow.InitialVolume != 0 {
-		t.Fatalf("unexpected low normalized settings: %+v", gotLow)
+	gotLow := normalizeSoloistSettings(domain.AppSettings{VolumeNormalization: "bogus"})
+	if gotLow.VolumeNormalization != "auto" {
+		t.Fatalf("unexpected fallback settings: %+v", gotLow)
 	}
 
-	args := buildSoloistArgs("SpotyGo", "127.0.0.1:9000", got)
+	args := buildSoloistArgs("SpotyGo", "127.0.0.1:9000", 49, got)
 	want := []string{
 		"--device-name", "SpotyGo",
 		"--integrator-name", "SpotyGo",
 		"--ws", "127.0.0.1:9000",
-		"--initial-volume", "100",
+		"--initial-volume", "49",
 		"--audio-device", "Speakers",
 		"--exclusive",
 		"--volume-normalization", "loud",

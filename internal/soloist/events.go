@@ -38,9 +38,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 			e.mutate(func(state *domain.PlayerState) { applyOptions(state, msg.Options) })
 		})
 	case "volume_changed":
-		decodeEvent(e, raw, func(msg wsVolumeChanged) {
-			e.mutate(func(state *domain.PlayerState) { state.Volume = msg.Volume })
-		})
+		decodeEvent(e, raw, e.onVolumeChanged)
 	case "device_changed":
 		decodeEvent(e, raw, e.onDeviceChanged)
 	case "error":
@@ -106,6 +104,9 @@ func (e *Engine) onPlaybackState(ctx context.Context, msg wsPlaybackState) {
 	e.isActive = msg.IsActive
 	needsQueue := !idle && len(e.state.Queue) == 0
 	e.mu.Unlock()
+	if msg.IsActive {
+		e.volume.remember(msg.Volume)
+	}
 
 	e.notify(trackStarted)
 	if needsQueue {
@@ -153,6 +154,13 @@ func (e *Engine) applyItemLocked(item wsItem) bool {
 		e.state.DurationMs = track.DurationMs
 	}
 	return changed
+}
+
+func (e *Engine) onVolumeChanged(msg wsVolumeChanged) {
+	e.mutate(func(state *domain.PlayerState) { state.Volume = msg.Volume })
+	if e.IsActive() {
+		e.volume.remember(msg.Volume)
+	}
 }
 
 func (e *Engine) onContextChanged(ctx context.Context, msg wsContextChanged) {

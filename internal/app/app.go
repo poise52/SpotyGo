@@ -62,6 +62,11 @@ func Run(embeddedAssets fs.FS) error {
 		return fmt.Errorf("init playback session store: %w", err)
 	}
 
+	volumeStore, err := storage.NewVolumeStore(AppName)
+	if err != nil {
+		return fmt.Errorf("init volume store: %w", err)
+	}
+
 	bus := newWailsEventBus()
 
 	authClient := api.NewAuthClient(logger, tokenStore, bus)
@@ -70,7 +75,7 @@ func Run(embeddedAssets fs.FS) error {
 	libraryClient := api.NewClient(authClient)
 	libraryClient.SetImageSize(initialSettings.ImageSize)
 
-	soloistEngine := soloist.NewEngine(logger, bus, AppName)
+	soloistEngine := soloist.NewEngine(logger, bus, volumeStore, AppName)
 	soloistEngine.Configure(initialSettings)
 	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus, sessionStore)
 	authClient.Observe(func(status domain.AuthStatus) {

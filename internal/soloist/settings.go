@@ -66,21 +66,15 @@ func normalizeSoloistSettings(s domain.AppSettings) domain.AppSettings {
 	default:
 		s.VolumeNormalization = "auto"
 	}
-	if s.InitialVolume < 0 {
-		s.InitialVolume = 0
-	}
-	if s.InitialVolume > 100 {
-		s.InitialVolume = 100
-	}
 	return s
 }
 
-func buildSoloistArgs(deviceName, wsAddr string, settings domain.AppSettings) []string {
+func buildSoloistArgs(deviceName, wsAddr string, volume int, settings domain.AppSettings) []string {
 	args := []string{
 		"--device-name", deviceName,
 		"--integrator-name", "SpotyGo",
 		"--ws", wsAddr,
-		"--initial-volume", strconv.Itoa(settings.InitialVolume),
+		"--initial-volume", strconv.Itoa(volume),
 	}
 	if settings.AudioDevice != "" {
 		args = append(args, "--audio-device", settings.AudioDevice)

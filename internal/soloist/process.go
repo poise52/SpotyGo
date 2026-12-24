@@ -65,6 +65,7 @@ func (e *Engine) Close() error {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
 	e.stopLocked()
+	e.volume.flush()
 	return nil
 }
 
@@ -175,7 +176,7 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	wsAddr := fmt.Sprintf("127.0.0.1:%d", port)
 
 	procCtx, cancel := context.WithCancel(runCtx)
-	cmd := exec.CommandContext(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, settings)...)
+	cmd := exec.CommandContext(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, e.volume.recall(), settings)...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.WaitDelay = shutdownGrace

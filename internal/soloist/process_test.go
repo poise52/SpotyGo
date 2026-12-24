@@ -59,7 +59,7 @@ func TestEngineRestartsAfterProcessCrash(t *testing.T) {
 	}
 
 	bus := &testEventBus{states: make(chan domain.PlayerState, 32), errors: make(chan *domain.AppError, 8)}
-	eng := NewEngine(slog.New(slog.NewTextHandler(io.Discard, nil)), bus, "SpotyGo-Test")
+	eng := NewEngine(slog.New(slog.NewTextHandler(io.Discard, nil)), bus, &memoryVolume{percent: domain.DefaultVolume}, "SpotyGo-Test")
 	settings := domain.DefaultAppSettings()
 	settings.SoloistPath = binary
 	eng.Configure(settings)

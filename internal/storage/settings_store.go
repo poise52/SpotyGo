@@ -86,13 +86,6 @@ func NormalizeSettings(s domain.AppSettings) domain.AppSettings {
 		s.Language = "auto"
 	}
 
-	if s.InitialVolume < 0 {
-		s.InitialVolume = 0
-	}
-	if s.InitialVolume > 100 {
-		s.InitialVolume = 100
-	}
-
 	if s.OAuthRedirectPort <= 0 || s.OAuthRedirectPort > 65535 {
 		s.OAuthRedirectPort = 8888
 	}

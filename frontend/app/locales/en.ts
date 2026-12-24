@@ -213,7 +213,6 @@ export const en = {
   'settings.normQuiet': 'Quiet',
   'settings.normNormal': 'Normal',
   'settings.normLoud': 'Loud',
-  'settings.initialVolume': 'Initial volume',
   'settings.coverQuality': 'Cover quality',
   'settings.coverQualityDesc': 'Saves RAM and GPU texture memory',
   'settings.coverSmall': 'Small',

@@ -11,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '~/components/ui/dialog'
-import { Slider } from '~/components/ui/slider'
 import { AppSettings } from '~/bindings/spotygo/internal/domain/models'
 
 const props = defineProps<{
@@ -35,7 +34,6 @@ const draft = reactive({
   audioDevice: '',
   exclusiveAudio: false,
   volumeNormalization: 'auto',
-  initialVolume: 50,
   soloistPath: '',
   imageSize: 'medium',
 })
@@ -84,7 +82,6 @@ function syncDraftFromStore() {
   draft.audioDevice = settingsStore.audioDeviceId
   draft.exclusiveAudio = Boolean(s.exclusiveAudio)
   draft.volumeNormalization = s.volumeNormalization || 'auto'
-  draft.initialVolume = typeof s.initialVolume === 'number' ? s.initialVolume : 50
   draft.soloistPath = s.soloistPath || ''
   draft.imageSize = s.imageSize || 'medium'
 }
@@ -130,12 +127,6 @@ const expiryBadge = computed<{
   return { label: t('settings.soloistActiveDays', { days: info.expiresInDays }), tone: 'ok' }
 })
 
-function onInitialVolumeChange(values: number[] | undefined) {
-  const next = values?.[0]
-  if (next === undefined) return
-  draft.initialVolume = Math.max(0, Math.min(100, Math.round(next)))
-}
-
 async function copyRedirectUri() {
   try {
     await navigator.clipboard.writeText(draftRedirectUri.value)
@@ -161,7 +152,6 @@ async function handleSave() {
       audioDevice: draft.audioDevice,
       exclusiveAudio: draft.exclusiveAudio,
       volumeNormalization: draft.volumeNormalization,
-      initialVolume: draft.initialVolume,
       soloistPath: draft.soloistPath.trim(),
       imageSize: draft.imageSize,
     }),
@@ -357,24 +347,6 @@ async function handleSave() {
               {{ option.label }}
             </button>
           </div>
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-foreground">
-              {{ t('settings.initialVolume') }}
-            </span>
-            <span class="text-xs text-muted-foreground tabular-nums">
-              {{ draft.initialVolume }}%
-            </span>
-          </div>
-          <Slider
-            :model-value="[draft.initialVolume]"
-            :max="100"
-            :step="1"
-            class="cursor-pointer [&_[data-slot=slider-track]]:h-1.5 [&_[data-slot=slider-thumb]]:size-3.5"
-            @update:model-value="onInitialVolumeChange"
-          />
         </div>
 
         <div class="flex flex-col gap-2">

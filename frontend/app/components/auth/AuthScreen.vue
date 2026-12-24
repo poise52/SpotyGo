@@ -35,7 +35,6 @@ function switchLanguage(next: 'en' | 'ru') {
     audioDevice: settingsStore.settings.audioDevice,
     exclusiveAudio: settingsStore.settings.exclusiveAudio,
     volumeNormalization: settingsStore.settings.volumeNormalization,
-    initialVolume: settingsStore.settings.initialVolume,
     soloistPath: settingsStore.settings.soloistPath,
     imageSize: settingsStore.settings.imageSize,
     language: next,

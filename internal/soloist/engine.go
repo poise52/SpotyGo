@@ -28,6 +28,8 @@ type Engine struct {
 	stop      context.CancelFunc
 	done      chan struct{}
 
+	volume *volumeMemory
+
 	writeMu  sync.Mutex
 	notifyMu sync.Mutex
 
@@ -44,16 +46,17 @@ type Engine struct {
 
 var _ domain.PlayerEngine = (*Engine)(nil)
 
-func NewEngine(log *slog.Logger, bus domain.EventBus, deviceName string) *Engine {
-	defaults := domain.DefaultAppSettings()
+func NewEngine(log *slog.Logger, bus domain.EventBus, volumes domain.VolumeStore, deviceName string) *Engine {
+	volume := newVolumeMemory(log, volumes)
 	return &Engine{
 		log:        log,
 		bus:        bus,
 		deviceName: deviceName,
-		settings:   defaults,
+		volume:     volume,
+		settings:   domain.DefaultAppSettings(),
 		state: domain.PlayerState{
 			Status:     domain.StatusStopped,
-			Volume:     defaults.InitialVolume,
+			Volume:     volume.recall(),
 			Repeat:     domain.RepeatOff,
 			DeviceName: deviceName,
 		},
@@ -153,10 +156,12 @@ func (e *Engine) Deactivate(ctx context.Context) error {
 }
 
 func (e *Engine) SetVolume(ctx context.Context, volume int) error {
-	return e.sendCommand(ctx, map[string]any{
-		"command": "set_volume",
-		"volume":  min(100, max(0, volume)),
-	})
+	volume = domain.ClampVolume(volume)
+	if err := e.sendCommand(ctx, map[string]any{"command": "set_volume", "volume": volume}); err != nil {
+		return err
+	}
+	e.volume.remember(volume)
+	return nil
 }
 
 func (e *Engine) SetShuffle(ctx context.Context, enabled bool) error {

@@ -215,7 +215,6 @@ export const ru: Record<MessageKey, string> = {
   'settings.normQuiet': 'Тихо',
   'settings.normNormal': 'Норм',
   'settings.normLoud': 'Громко',
-  'settings.initialVolume': 'Начальная громкость',
   'settings.coverQuality': 'Качество обложек',
   'settings.coverQualityDesc': 'Экономит RAM и текстурную память',
   'settings.coverSmall': 'Малое',

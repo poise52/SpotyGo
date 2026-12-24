@@ -36,6 +36,11 @@ type PlayerEngine interface {
 	Close() error
 }
 
+type VolumeStore interface {
+	Load() (int, error)
+	Save(percent int) error
+}
+
 type SettingsStore interface {
 	Load() (AppSettings, error)
 	Save(settings AppSettings) error

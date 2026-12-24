@@ -23,7 +23,6 @@ func TestSettingsStoreLifecycleAndPermissions(t *testing.T) {
 		AudioDevice:         "  DAC  ",
 		ExclusiveAudio:      true,
 		VolumeNormalization: "QUIET",
-		InitialVolume:       150,
 		SoloistPath:         "  /usr/local/bin/soloist  ",
 		ImageSize:           "INVALID",
 		Language:            "EN",
@@ -46,7 +45,7 @@ func TestSettingsStoreLifecycleAndPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.AudioDevice != "DAC" || loaded.VolumeNormalization != "quiet" || loaded.InitialVolume != 100 || loaded.ImageSize != "medium" || loaded.Language != "en" || loaded.SpotifyClientID != "cid123" || loaded.OAuthRedirectPort != 8888 {
+	if loaded.AudioDevice != "DAC" || loaded.VolumeNormalization != "quiet" || loaded.ImageSize != "medium" || loaded.Language != "en" || loaded.SpotifyClientID != "cid123" || loaded.OAuthRedirectPort != 8888 {
 		t.Fatalf("unexpected loaded settings: %+v", loaded)
 	}
 }

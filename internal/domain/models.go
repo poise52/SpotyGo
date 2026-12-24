@@ -156,7 +156,6 @@ type AppSettings struct {
 	AudioDevice         string `json:"audioDevice"`
 	ExclusiveAudio      bool   `json:"exclusiveAudio"`
 	VolumeNormalization string `json:"volumeNormalization"`
-	InitialVolume       int    `json:"initialVolume"`
 	SoloistPath         string `json:"soloistPath"`
 	ImageSize           string `json:"imageSize"`
 	Language            string `json:"language"`
@@ -177,10 +176,15 @@ type SoloistInfo struct {
 	AudioDevices  []AudioDevice `json:"audioDevices"`
 }
 
+const DefaultVolume = 50
+
+func ClampVolume(percent int) int {
+	return min(100, max(0, percent))
+}
+
 func DefaultAppSettings() AppSettings {
 	return AppSettings{
 		VolumeNormalization: "auto",
-		InitialVolume:       50,
 		ImageSize:           "medium",
 		Language:            "auto",
 		OAuthRedirectPort:   8888,

@@ -45,7 +45,6 @@ export class AppSettings {
     "audioDevice": string;
     "exclusiveAudio": boolean;
     "volumeNormalization": string;
-    "initialVolume": number;
     "soloistPath": string;
     "imageSize": string;
     "language": string;
@@ -62,9 +61,6 @@ export class AppSettings {
         }
         if (!("volumeNormalization" in $$source)) {
             this["volumeNormalization"] = "";
-        }
-        if (!("initialVolume" in $$source)) {
-            this["initialVolume"] = 0;
         }
         if (!("soloistPath" in $$source)) {
             this["soloistPath"] = "";
