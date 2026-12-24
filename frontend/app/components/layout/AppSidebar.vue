@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { Disc3, Heart, ListMusic, Music2, UserRound } from '@lucide/vue'
+import { Disc3, Heart, ListMusic, Music2, PanelLeftClose, PanelLeftOpen, UserRound } from '@lucide/vue'
+import { useLocalStorage } from '@vueuse/core'
+import LibraryRow from '~/components/layout/LibraryRow.vue'
 import { Separator } from '~/components/ui/separator'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { SidebarFilter } from '~/stores/library'
-import { thumbnailUrl } from '~/utils/cover'
 import { formatArtists } from '~/utils/format'
 
 const libraryStore = useLibraryStore()
 const { t, formatTrackCount } = useI18n()
+
+const collapsed = useLocalStorage('sidebar-collapsed', false)
+const toggleLabel = computed(() => (collapsed.value ? t('sidebar.expand') : t('sidebar.collapse')))
 
 const filterTabs = computed<Array<{ id: SidebarFilter, label: string }>>(() => [
   { id: 'all', label: t('sidebar.filterAll') },
@@ -57,23 +61,43 @@ const emptyLabel = computed(() => {
 </script>
 
 <template>
-  <aside class="w-[212px] lg:w-[264px] shrink-0 rounded-lg bg-card flex flex-col overflow-hidden">
-    <div class="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2 text-muted-foreground">
-        <ListMusic class="size-4 shrink-0" />
-        <h2 class="font-heading text-sm font-semibold">
-          {{ t('sidebar.title') }}
-        </h2>
-      </div>
+  <aside
+    :class="[
+      'shrink-0 rounded-lg bg-card flex flex-col overflow-hidden',
+      collapsed ? 'w-[72px]' : 'w-[212px] lg:w-[264px]',
+    ]"
+  >
+    <div :class="['pt-3 pb-2 flex items-center gap-2 shrink-0', collapsed ? 'justify-center' : 'justify-between pl-2.5 pr-4']">
+      <button
+        type="button"
+        :title="toggleLabel"
+        :aria-label="toggleLabel"
+        :aria-expanded="!collapsed"
+        :class="[
+          'group h-8 flex items-center gap-2 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer',
+          collapsed ? 'w-8 justify-center' : 'px-1.5',
+        ]"
+        @click="collapsed = !collapsed"
+      >
+        <ListMusic class="size-4 shrink-0 group-hover:hidden" />
+        <PanelLeftOpen v-if="collapsed" class="size-4 shrink-0 hidden group-hover:block" />
+        <PanelLeftClose v-else class="size-4 shrink-0 hidden group-hover:block" />
+        <span v-if="!collapsed" class="font-heading text-sm font-semibold">{{ t('sidebar.title') }}</span>
+      </button>
       <span
-        v-if="!libraryStore.loadingLibrary && visibleCount > 0"
+        v-if="!collapsed && !libraryStore.loadingLibrary && visibleCount > 0"
         class="text-xs text-muted-foreground tabular-nums"
       >
         {{ visibleCount }}
       </span>
     </div>
 
-    <div class="px-3 pb-2.5 flex flex-wrap gap-1.5 shrink-0" role="tablist" :aria-label="t('sidebar.filterAria')">
+    <div
+      v-if="!collapsed"
+      class="px-3 pb-2.5 flex flex-wrap gap-1.5 shrink-0"
+      role="tablist"
+      :aria-label="t('sidebar.filterAria')"
+    >
       <button
         v-for="tab in filterTabs"
         :key="tab.id"
@@ -92,31 +116,20 @@ const emptyLabel = computed(() => {
       </button>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden track-scroll px-2 pb-2">
-      <div class="flex flex-col gap-0.5 pr-1">
+    <div :class="['flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 pb-2', collapsed ? 'no-scrollbar' : 'track-scroll']">
+      <div :class="['flex flex-col gap-0.5', collapsed ? '' : 'pr-1']">
         <template v-if="showLiked">
-          <button
-            type="button"
-            :class="[
-              'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-              libraryStore.activeView === 'liked'
-                ? 'bg-accent text-foreground'
-                : 'hover:bg-accent/60 text-foreground',
-            ]"
+          <LibraryRow
+            :title="t('common.likedTracks')"
+            :subtitle="t('common.collection')"
+            :active="libraryStore.activeView === 'liked'"
+            :collapsed="collapsed"
             @click="libraryStore.openLiked()"
           >
-            <div class="size-11 rounded bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <span class="size-11 rounded bg-primary/15 text-primary flex items-center justify-center shrink-0">
               <Heart class="size-5 fill-current" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="text-sm font-medium truncate">
-                {{ t('common.likedTracks') }}
-              </p>
-              <p class="text-xs text-muted-foreground truncate">
-                {{ t('common.collection') }}
-              </p>
-            </div>
-          </button>
+            </span>
+          </LibraryRow>
 
           <Separator class="my-2 opacity-60" />
         </template>
@@ -125,10 +138,10 @@ const emptyLabel = computed(() => {
           <div
             v-for="idx in 7"
             :key="idx"
-            class="flex items-center gap-3 p-2"
+            :class="['flex items-center', collapsed ? 'justify-center p-1.5' : 'gap-3 p-2']"
           >
             <Skeleton class="size-11 rounded shrink-0" />
-            <div class="flex-1 space-y-2 min-w-0">
+            <div v-if="!collapsed" class="flex-1 space-y-2 min-w-0">
               <Skeleton class="h-3.5 w-3/4" />
               <Skeleton class="h-3 w-1/2" />
             </div>
@@ -137,124 +150,59 @@ const emptyLabel = computed(() => {
 
         <template v-else>
           <template v-if="showPlaylists">
-            <button
+            <LibraryRow
               v-for="playlist in libraryStore.playlists"
               :key="`pl-${playlist.uri}`"
-              type="button"
-              :class="[
-                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-                libraryStore.activeView === 'playlist' && libraryStore.activePlaylist?.uri === playlist.uri
-                  ? 'bg-accent text-foreground'
-                  : 'hover:bg-accent/60 text-foreground',
-              ]"
+              :title="playlist.name"
+              :subtitle="t('sidebar.playlistMeta', { count: formatTrackCount(playlist.trackCount) })"
+              :image-url="playlist.imageUrl"
+              :active="libraryStore.activeView === 'playlist' && libraryStore.activePlaylist?.uri === playlist.uri"
+              :collapsed="collapsed"
               @click="libraryStore.openPlaylist(playlist)"
             >
-              <img
-                v-if="playlist.imageUrl"
-                :src="thumbnailUrl(playlist.imageUrl)"
-                :alt="playlist.name"
-                class="size-11 rounded object-cover shrink-0 bg-secondary"
-                loading="lazy"
-                decoding="async"
-              >
-              <div
-                v-else
-                class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-              >
+              <template #icon>
                 <Music2 class="size-5" />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium truncate">
-                  {{ playlist.name }}
-                </p>
-                <p class="text-xs text-muted-foreground truncate tabular-nums">
-                  {{ t('sidebar.playlistMeta', { count: formatTrackCount(playlist.trackCount) }) }}
-                </p>
-              </div>
-            </button>
+              </template>
+            </LibraryRow>
           </template>
 
           <template v-if="showAlbums">
-            <button
+            <LibraryRow
               v-for="album in libraryStore.albums"
               :key="`al-${album.uri}`"
-              type="button"
-              :class="[
-                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-                libraryStore.activeView === 'album' && libraryStore.activeAlbum?.uri === album.uri
-                  ? 'bg-accent text-foreground'
-                  : 'hover:bg-accent/60 text-foreground',
-              ]"
+              :title="album.name"
+              :subtitle="t('sidebar.albumMeta', { artists: formatArtists(album.artists) })"
+              :image-url="album.imageUrl"
+              :active="libraryStore.activeView === 'album' && libraryStore.activeAlbum?.uri === album.uri"
+              :collapsed="collapsed"
               @click="libraryStore.openAlbum(album)"
             >
-              <img
-                v-if="album.imageUrl"
-                :src="thumbnailUrl(album.imageUrl)"
-                :alt="album.name"
-                class="size-11 rounded object-cover shrink-0 bg-secondary"
-                loading="lazy"
-                decoding="async"
-              >
-              <div
-                v-else
-                class="size-11 rounded bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-              >
+              <template #icon>
                 <Disc3 class="size-5" />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium truncate">
-                  {{ album.name }}
-                </p>
-                <p class="text-xs text-muted-foreground truncate tabular-nums">
-                  {{ t('sidebar.albumMeta', { artists: formatArtists(album.artists) }) }}
-                </p>
-              </div>
-            </button>
+              </template>
+            </LibraryRow>
           </template>
 
           <template v-if="showArtists">
-            <button
+            <LibraryRow
               v-for="artist in libraryStore.artists"
               :key="`ar-${artist.uri}`"
-              type="button"
-              :class="[
-                'defer-row w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors cursor-pointer',
-                libraryStore.activeView === 'artist' && libraryStore.activeArtist?.uri === artist.uri
-                  ? 'bg-accent text-foreground'
-                  : 'hover:bg-accent/60 text-foreground',
-              ]"
+              :title="artist.name"
+              :subtitle="t('common.artist')"
+              :image-url="artist.imageUrl"
+              round
+              :active="libraryStore.activeView === 'artist' && libraryStore.activeArtist?.uri === artist.uri"
+              :collapsed="collapsed"
               @click="libraryStore.openArtist(artist)"
             >
-              <img
-                v-if="artist.imageUrl"
-                :src="thumbnailUrl(artist.imageUrl)"
-                :alt="artist.name"
-                class="size-11 rounded-full object-cover shrink-0 bg-secondary"
-                loading="lazy"
-                decoding="async"
-              >
-              <div
-                v-else
-                class="size-11 rounded-full bg-secondary text-muted-foreground flex items-center justify-center shrink-0"
-              >
+              <template #icon>
                 <UserRound class="size-5" />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium truncate">
-                  {{ artist.name }}
-                </p>
-                <p class="text-xs text-muted-foreground truncate">
-                  {{ t('common.artist') }}
-                </p>
-              </div>
-            </button>
+              </template>
+            </LibraryRow>
           </template>
 
           <p
-            v-if="isEmptyVisible"
+            v-if="isEmptyVisible && !collapsed"
             class="px-2 py-6 text-center text-xs text-muted-foreground"
           >
             {{ emptyLabel }}

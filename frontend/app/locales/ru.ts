@@ -52,6 +52,8 @@ export const ru: Record<MessageKey, string> = {
   'topbar.logout': 'Выйти из аккаунта',
 
   'sidebar.title': 'Медиатека',
+  'sidebar.collapse': 'Свернуть медиатеку',
+  'sidebar.expand': 'Развернуть медиатеку',
   'sidebar.filterAria': 'Фильтр медиатеки',
   'sidebar.filterAll': 'Все',
   'sidebar.filterPlaylists': 'Плейлисты',

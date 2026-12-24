@@ -165,6 +165,14 @@
   contain-intrinsic-size: auto 60px;
 }
 
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .track-scroll {
   scrollbar-width: thin;
   scrollbar-color: oklch(1 0 0 / 16%) transparent;

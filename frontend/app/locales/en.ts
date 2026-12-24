@@ -50,6 +50,8 @@ export const en = {
   'topbar.logout': 'Log out',
 
   'sidebar.title': 'Your Library',
+  'sidebar.collapse': 'Collapse Your Library',
+  'sidebar.expand': 'Open Your Library',
   'sidebar.filterAria': 'Library filter',
   'sidebar.filterAll': 'All',
   'sidebar.filterPlaylists': 'Playlists',
