@@ -173,7 +173,7 @@ func (e *Engine) applyVolumeLocked(percent int) {
 	if e.isActive || restored || e.state.Status == domain.StatusStopped {
 		e.state.Volume = e.scale.fromEngine(percent)
 	} else {
-		e.state.Volume = percent
+		e.state.Volume = domain.ClampVolume(percent)
 	}
 }
 
@@ -234,7 +234,7 @@ func applyContext(state *domain.PlayerState, context wsContext) {
 }
 
 func applyPosition(state *domain.PlayerState, position wsPosition) {
-	state.PositionMs = position.PositionMs
+	state.PositionMs = max(0, position.PositionMs)
 	state.UpdatedAtMs = position.TimestampMs
 	if state.UpdatedAtMs == 0 {
 		state.UpdatedAtMs = time.Now().UnixMilli()

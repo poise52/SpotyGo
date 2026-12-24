@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -33,13 +32,7 @@ func TestSettingsStoreLifecycleAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	info, err := os.Stat(store.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("expected 0600 permissions, got %o", info.Mode().Perm())
-	}
+	expectPrivate(t, store.path)
 
 	loaded, err := store.Load()
 	if err != nil {

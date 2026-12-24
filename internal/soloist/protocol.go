@@ -167,7 +167,7 @@ func mapItemToTrack(item wsItem) *domain.Track {
 	var durationMs int64
 	var explicit bool
 	if item.Decorations.Playback != nil {
-		durationMs = item.Decorations.Playback.DurationMs
+		durationMs = max(0, item.Decorations.Playback.DurationMs)
 		for _, rating := range item.Decorations.Playback.ContentRatings {
 			if rating == "explicit" {
 				explicit = true
