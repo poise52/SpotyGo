@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '~/components/ui/dialog'
-import { AppSettings } from '~/bindings/spotygo/internal/domain/models'
+import { AppSettings, SoloistStatus } from '~/bindings/spotygo/internal/domain/models'
 
 const props = defineProps<{
   open: boolean
@@ -112,14 +112,20 @@ const expiryBadge = computed<{
   tone: 'ok' | 'warn' | 'error' | 'muted'
 }>(() => {
   const info = settingsStore.soloistInfo
-  if (!info.found) {
+  if (info.status === SoloistStatus.SoloistNotFound) {
     return { label: t('settings.soloistNotFound'), tone: 'error' }
   }
-  if (info.expiresInDays < 0) {
-    return { label: t('settings.soloistFound'), tone: 'ok' }
+  if (info.status === SoloistStatus.SoloistKeyMissing) {
+    return { label: t('settings.soloistKeyMissing'), tone: 'error' }
   }
   if (info.expiresInDays === 0) {
     return { label: t('settings.soloistExpired'), tone: 'error' }
+  }
+  if (info.status === SoloistStatus.SoloistFailed) {
+    return { label: t('settings.soloistFailed'), tone: 'error' }
+  }
+  if (info.expiresInDays < 0) {
+    return { label: t('settings.soloistFound'), tone: 'ok' }
   }
   if (info.expiresInDays <= 14) {
     return { label: t('settings.soloistExpiresIn', { days: info.expiresInDays }), tone: 'warn' }

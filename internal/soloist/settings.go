@@ -23,6 +23,7 @@ var (
 func (e *Engine) Info() domain.SoloistInfo {
 	e.mu.RLock()
 	customPath := e.settings.SoloistPath
+	status := e.status
 	e.mu.RUnlock()
 
 	deviceCtx, deviceCancel := context.WithTimeout(context.Background(), audioListTimeout)
@@ -32,10 +33,14 @@ func (e *Engine) Info() domain.SoloistInfo {
 	binPath, err := findSoloistBinary(customPath)
 	if err != nil {
 		return domain.SoloistInfo{
-			Found:         false,
+			Status:        domain.SoloistNotFound,
 			ExpiresInDays: -1,
 			AudioDevices:  devices,
 		}
+	}
+
+	if status == domain.SoloistNotFound {
+		status = domain.SoloistFailed
 	}
 
 	versionCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -49,7 +54,7 @@ func (e *Engine) Info() domain.SoloistInfo {
 	}
 
 	return domain.SoloistInfo{
-		Found:         true,
+		Status:        status,
 		Path:          binPath,
 		Version:       version,
 		ExpiresInDays: expiresInDays,
@@ -93,7 +98,7 @@ func findSoloistBinary(customPath string) (string, error) {
 		if isRegularFile(trimmed) {
 			return trimmed, nil
 		}
-		return "", fmt.Errorf("configured soloist binary not found: %s", trimmed)
+		return "", fmt.Errorf("%w: configured path %s", errBinaryNotFound, trimmed)
 	}
 	if envBin := strings.TrimSpace(os.Getenv("SPOTYGO_SOLOIST_BIN")); envBin != "" {
 		if isRegularFile(envBin) {
@@ -136,7 +141,7 @@ func findSoloistBinary(customPath string) (string, error) {
 			return c, nil
 		}
 	}
-	return "", fmt.Errorf("soloist binary not found (place %s in PATH, ~/.local/bin, or set SPOTYGO_SOLOIST_BIN)", binName)
+	return "", fmt.Errorf("%w: place %s in PATH, ~/.local/bin, or set SPOTYGO_SOLOIST_BIN", errBinaryNotFound, binName)
 }
 
 func isRegularFile(path string) bool {

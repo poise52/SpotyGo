@@ -20,6 +20,10 @@ const libraryStore = useLibraryStore()
 const settingsStore = useSettingsStore()
 const { restoreView } = useWindowSwitch()
 
+useWailsEvent('soloist:changed', () => {
+  void settingsStore.loadSoloist().catch(() => undefined)
+})
+
 const searchOpen = ref(false)
 const settingsOpen = ref(false)
 

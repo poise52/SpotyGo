@@ -59,7 +59,7 @@ func (s *SettingsService) SaveSettings(ctx context.Context, next domain.AppSetti
 
 func (s *SettingsService) GetSoloistInfo() domain.SoloistInfo {
 	if s.soloistInfo == nil {
-		return domain.SoloistInfo{ExpiresInDays: -1, AudioDevices: []domain.AudioDevice{}}
+		return domain.SoloistInfo{Status: domain.SoloistNotFound, ExpiresInDays: -1, AudioDevices: []domain.AudioDevice{}}
 	}
 	return s.soloistInfo()
 }

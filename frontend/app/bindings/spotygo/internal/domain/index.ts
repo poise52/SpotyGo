@@ -16,6 +16,7 @@ export {
     RepeatMode,
     SearchResult,
     SoloistInfo,
+    SoloistStatus,
     Track,
     TrackPage
 } from "./models.js";

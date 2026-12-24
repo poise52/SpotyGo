@@ -22,13 +22,18 @@ import (
 )
 
 type testEventBus struct {
-	states chan domain.PlayerState
-	errors chan *domain.AppError
+	states   chan domain.PlayerState
+	errors   chan *domain.AppError
+	statuses chan domain.SoloistStatus
 }
 
 func (b *testEventBus) Emit(eventName string, payload any) {
 	if appErr, ok := payload.(*domain.AppError); ok {
 		b.errors <- appErr
+		return
+	}
+	if status, ok := payload.(domain.SoloistStatus); ok && b.statuses != nil {
+		b.statuses <- status
 		return
 	}
 	if eventName != domain.EventPlayerState {

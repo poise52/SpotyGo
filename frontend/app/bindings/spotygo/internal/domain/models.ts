@@ -477,7 +477,7 @@ export class SearchResult {
 }
 
 export class SoloistInfo {
-    "found": boolean;
+    "status": SoloistStatus;
     "path": string;
     "version": string;
     "expiresInDays": number;
@@ -485,8 +485,8 @@ export class SoloistInfo {
 
     /** Creates a new SoloistInfo instance. */
     constructor($$source: Partial<SoloistInfo> = {}) {
-        if (!("found" in $$source)) {
-            this["found"] = false;
+        if (!("status" in $$source)) {
+            this["status"] = SoloistStatus.$zero;
         }
         if (!("path" in $$source)) {
             this["path"] = "";
@@ -516,6 +516,19 @@ export class SoloistInfo {
         return new SoloistInfo($$parsedSource as Partial<SoloistInfo>);
     }
 }
+
+export enum SoloistStatus {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    SoloistStarting = "starting",
+    SoloistReady = "ready",
+    SoloistNotFound = "notFound",
+    SoloistKeyMissing = "keyMissing",
+    SoloistFailed = "failed",
+};
 
 export class Track {
     "id": string;

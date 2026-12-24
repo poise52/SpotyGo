@@ -25,7 +25,11 @@ const (
 	engineLostNotice = "Soloist stopped unexpectedly, restarting"
 )
 
-var errProcessExited = errors.New("soloist exited before accepting connections")
+var (
+	errBinaryNotFound = errors.New("soloist binary not found")
+	errKeyMissing     = errors.New("soloist api key is not set up")
+	errProcessExited  = errors.New("soloist exited before accepting connections")
+)
 
 type process struct {
 	conn   *websocket.Conn
@@ -159,6 +163,12 @@ func (e *Engine) outputDevice(ctx context.Context, saved string) string {
 }
 
 func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
+	proc, err := e.startProcess(dialCtx, runCtx)
+	e.setStatus(launchStatus(err))
+	return proc, err
+}
+
+func (e *Engine) startProcess(dialCtx, runCtx context.Context) (*process, error) {
 	e.mu.RLock()
 	settings := e.settings
 	e.mu.RUnlock()
@@ -177,7 +187,8 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	procCtx, cancel := context.WithCancel(runCtx)
 	cmd := newCommand(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, e.volume.recall(), settings)...)
 	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	stderr := &keyMonitor{out: os.Stderr}
+	cmd.Stderr = stderr
 	cmd.WaitDelay = shutdownGrace
 	if runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -185,6 +196,9 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	if err := cmd.Start(); err != nil {
 		cancel()
 		return nil, fmt.Errorf("start soloist (%s): %w", binPath, err)
+	}
+	if err := endWithApp(cmd.Process); err != nil {
+		e.log.Warn("soloist will outlive an app crash", "error", err)
 	}
 
 	exited := make(chan struct{})
@@ -199,6 +213,9 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	conn, err := dialWithRetry(dialCtx, "ws://"+wsAddr, exited)
 	if err != nil {
 		proc.terminate()
+		if stderr.keyMissing.Load() {
+			return nil, errKeyMissing
+		}
 		return nil, fmt.Errorf("connect soloist websocket: %w", err)
 	}
 	conn.SetReadLimit(readLimitBytes)

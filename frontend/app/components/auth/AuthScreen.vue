@@ -2,7 +2,7 @@
 import { AlertTriangle, Check, CheckCircle2, Copy, Disc3, ExternalLink, Loader2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { toast } from 'vue-sonner'
-import { AppSettings } from '~/bindings/spotygo/internal/domain/models'
+import { AppSettings, SoloistStatus } from '~/bindings/spotygo/internal/domain/models'
 
 const SPOTIFY_DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
 
@@ -28,6 +28,21 @@ onUnmounted(() => {
 })
 
 const canSubmit = computed(() => Boolean(clientId.value.trim()) && !authStore.loading)
+
+const soloistBadge = computed<{ label: string; hint?: string; tone: 'ok' | 'warn' | 'pending' }>(() => {
+  switch (settingsStore.soloistInfo.status) {
+    case SoloistStatus.SoloistReady:
+      return { label: t('auth.soloistReady'), tone: 'ok' }
+    case SoloistStatus.SoloistNotFound:
+      return { label: t('auth.soloistMissing'), hint: t('auth.soloistMissingHint'), tone: 'warn' }
+    case SoloistStatus.SoloistKeyMissing:
+      return { label: t('auth.soloistKeyMissing'), hint: t('auth.soloistKeyMissingHint'), tone: 'warn' }
+    case SoloistStatus.SoloistFailed:
+      return { label: t('auth.soloistFailed'), hint: t('auth.soloistFailedHint'), tone: 'warn' }
+    default:
+      return { label: t('auth.soloistStarting'), tone: 'pending' }
+  }
+})
 
 function switchLanguage(next: 'en' | 'ru') {
   if (locale.value === next && settingsStore.settings.language === next) return
@@ -185,7 +200,17 @@ function submitLogin() {
             :disabled="!canSubmit"
           >
             <Loader2 v-if="authStore.loading" class="size-4 animate-spin" />
-            <span>{{ t('auth.loginSpotify') }}</span>
+            <span>{{ authStore.loading ? t('auth.waitingBrowser') : t('auth.loginSpotify') }}</span>
+          </Button>
+
+          <Button
+            v-if="authStore.loading"
+            type="button"
+            variant="ghost"
+            class="w-full rounded-full"
+            @click="authStore.cancelLogin()"
+          >
+            {{ t('common.cancel') }}
           </Button>
 
           <p class="text-[11px] text-center text-muted-foreground">
@@ -197,21 +222,22 @@ function submitLogin() {
           <span
             :class="[
               'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium',
-              settingsStore.soloistInfo.found
-                ? 'bg-primary/15 text-primary'
-                : 'bg-amber-500/15 text-amber-300',
+              soloistBadge.tone === 'ok' ? 'bg-primary/15 text-primary' : '',
+              soloistBadge.tone === 'warn' ? 'bg-amber-500/15 text-amber-300' : '',
+              soloistBadge.tone === 'pending' ? 'bg-muted text-muted-foreground' : '',
             ]"
           >
-            <CheckCircle2 v-if="settingsStore.soloistInfo.found" class="size-3.5 shrink-0" />
-            <AlertTriangle v-else class="size-3.5 shrink-0" />
-            <span>{{ settingsStore.soloistInfo.found ? t('auth.soloistReady') : t('auth.soloistMissing') }}</span>
+            <CheckCircle2 v-if="soloistBadge.tone === 'ok'" class="size-3.5 shrink-0" />
+            <AlertTriangle v-else-if="soloistBadge.tone === 'warn'" class="size-3.5 shrink-0" />
+            <Loader2 v-else class="size-3.5 shrink-0 animate-spin" />
+            <span>{{ soloistBadge.label }}</span>
           </span>
 
           <p
-            v-if="!settingsStore.soloistInfo.found"
+            v-if="soloistBadge.hint"
             class="text-[11px] text-muted-foreground text-center"
           >
-            {{ t('auth.soloistMissingHint') }}
+            {{ soloistBadge.hint }}
           </p>
         </div>
       </div>

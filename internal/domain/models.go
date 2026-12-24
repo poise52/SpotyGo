@@ -168,8 +168,18 @@ type AudioDevice struct {
 	Name string `json:"name"`
 }
 
+type SoloistStatus string
+
+const (
+	SoloistStarting   SoloistStatus = "starting"
+	SoloistReady      SoloistStatus = "ready"
+	SoloistNotFound   SoloistStatus = "notFound"
+	SoloistKeyMissing SoloistStatus = "keyMissing"
+	SoloistFailed     SoloistStatus = "failed"
+)
+
 type SoloistInfo struct {
-	Found         bool          `json:"found"`
+	Status        SoloistStatus `json:"status"`
 	Path          string        `json:"path"`
 	Version       string        `json:"version"`
 	ExpiresInDays int           `json:"expiresInDays"`

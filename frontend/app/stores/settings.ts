@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import * as SettingsService from '~/bindings/spotygo/internal/service/settingsservice'
 import * as SystemService from '~/bindings/spotygo/internal/service/systemservice'
-import { AppSettings, SoloistInfo } from '~/bindings/spotygo/internal/domain/models'
+import { AppSettings, SoloistInfo, SoloistStatus } from '~/bindings/spotygo/internal/domain/models'
 import { resolveLocale, translate } from '~/composables/useI18n'
 
 export type Platform = 'darwin' | 'windows' | 'linux'
@@ -38,7 +38,7 @@ export const useSettingsStore = defineStore('settings', () => {
   )
   const soloistInfo = ref<SoloistInfo>(
     new SoloistInfo({
-      found: false,
+      status: SoloistStatus.SoloistStarting,
       path: '',
       version: '',
       expiresInDays: -1,
@@ -85,6 +85,10 @@ export const useSettingsStore = defineStore('settings', () => {
     return settingsRead
   }
 
+  async function loadSoloist() {
+    soloistInfo.value = await SettingsService.GetSoloistInfo()
+  }
+
   function whenRead(): Promise<void> {
     return settingsRead.catch(() => undefined)
   }
@@ -92,12 +96,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function load() {
     loading.value = true
     try {
-      const [info] = await Promise.all([
-        SettingsService.GetSoloistInfo(),
-        readSettings(),
-        loadPlatform(),
-      ])
-      soloistInfo.value = info
+      await Promise.all([loadSoloist(), readSettings(), loadPlatform()])
     } catch (err) {
       toast.error(
         translate(resolveLocale(settings.value.language), 'toast.loadSettingsFailed', {
@@ -124,7 +123,7 @@ export const useSettingsStore = defineStore('settings', () => {
       })
       settings.value = await SettingsService.SaveSettings(payload)
       try {
-        soloistInfo.value = await SettingsService.GetSoloistInfo()
+        await loadSoloist()
       } catch {
         void 0
       }
@@ -159,6 +158,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loadPlatform,
     readSettings,
     whenRead,
+    loadSoloist,
     load,
     save,
   }

@@ -36,6 +36,7 @@ type Engine struct {
 
 	mu                sync.RWMutex
 	settings          domain.AppSettings
+	status            domain.SoloistStatus
 	conn              *websocket.Conn
 	observer          func(domain.EngineUpdate)
 	state             domain.PlayerState
@@ -56,6 +57,7 @@ func NewEngine(log *slog.Logger, bus domain.EventBus, volumes domain.VolumeStore
 		volume:     volume,
 		scale:      scale,
 		settings:   domain.DefaultAppSettings(),
+		status:     domain.SoloistStarting,
 		state: domain.PlayerState{
 			Status:     domain.StatusStopped,
 			Volume:     scale.fromEngine(volume.recall()),
