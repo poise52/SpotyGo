@@ -125,6 +125,8 @@ func TestGetLikedStatesFallbackChain(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 		case "/me/tracks/contains":
 			_, _ = w.Write([]byte(`[true,false]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer srvLegacy.Close()

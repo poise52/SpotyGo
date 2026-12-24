@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"spotygo/internal/domain"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -27,7 +29,7 @@ func reply(status int, body string, retryAfter string) *http.Response {
 }
 
 func newFakeClient(transport roundTrip) *Client {
-	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{token: "test-token"})
+	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{token: "test-token", status: domain.AuthStatus{Authenticated: true, Username: "me"}}, newMemoryLibrary())
 	c.httpClient = &http.Client{Transport: transport}
 	return c
 }

@@ -72,12 +72,17 @@ func Run(embeddedAssets fs.FS) error {
 		return fmt.Errorf("init volume store: %w", err)
 	}
 
+	libraryStore, err := storage.NewLibraryStore(AppName)
+	if err != nil {
+		return fmt.Errorf("init library store: %w", err)
+	}
+
 	bus := newWailsEventBus()
 
 	authClient := api.NewAuthClient(logger, tokenStore, bus)
 	authClient.Configure(initialSettings.SpotifyClientID, initialSettings.OAuthRedirectPort)
 
-	libraryClient := api.NewClient(logger, authClient)
+	libraryClient := api.NewClient(logger, authClient, libraryStore)
 	libraryClient.SetImageSize(initialSettings.ImageSize)
 
 	soloistEngine := soloist.NewEngine(logger, bus, volumeStore, AppName)
@@ -87,6 +92,9 @@ func Run(embeddedAssets fs.FS) error {
 		libraryClient.ResetSession()
 		if status.Authenticated {
 			return
+		}
+		if err := libraryClient.ForgetLibrary(); err != nil {
+			logger.Warn("forget saved library failed", "error", err)
 		}
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), playbackStopTimeout)

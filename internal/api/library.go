@@ -84,6 +84,12 @@ type connectDevicesResp struct {
 }
 
 func (c *Client) GetPlaylists(ctx context.Context, offset, limit int) ([]domain.Playlist, error) {
+	return withSavedCopy(ctx, c, fmt.Sprintf("playlists-%d", offset), func() ([]domain.Playlist, error) {
+		return c.fetchPlaylists(ctx, offset, limit)
+	})
+}
+
+func (c *Client) fetchPlaylists(ctx context.Context, offset, limit int) ([]domain.Playlist, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 50
 	}
@@ -150,9 +156,8 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 		offset = 0
 	}
 
-	var resp savedTracksResp
-	endpoint := fmt.Sprintf("/me/tracks?offset=%d&limit=%d", offset, limit)
-	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+	resp, err := c.savedTracks(ctx, offset, limit)
+	if err != nil {
 		return domain.TrackPage{}, err
 	}
 
@@ -179,6 +184,12 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 }
 
 func (c *Client) GetLibraryAlbums(ctx context.Context, offset, limit int) ([]domain.Album, error) {
+	return withSavedCopy(ctx, c, fmt.Sprintf("albums-%d", offset), func() ([]domain.Album, error) {
+		return c.fetchLibraryAlbums(ctx, offset, limit)
+	})
+}
+
+func (c *Client) fetchLibraryAlbums(ctx context.Context, offset, limit int) ([]domain.Album, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 50
 	}
@@ -201,6 +212,12 @@ func (c *Client) GetLibraryAlbums(ctx context.Context, offset, limit int) ([]dom
 }
 
 func (c *Client) GetLibraryArtists(ctx context.Context, offset, limit int) ([]domain.Artist, error) {
+	return withSavedCopy(ctx, c, fmt.Sprintf("artists-%d", offset), func() ([]domain.Artist, error) {
+		return c.fetchLibraryArtists(ctx, offset, limit)
+	})
+}
+
+func (c *Client) fetchLibraryArtists(ctx context.Context, offset, limit int) ([]domain.Artist, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 50
 	}
@@ -475,6 +492,12 @@ func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, 
 }
 
 func (c *Client) GetRecentlyPlayed(ctx context.Context, limit int) ([]domain.Track, error) {
+	return withSavedCopy(ctx, c, "recently-played", func() ([]domain.Track, error) {
+		return c.fetchRecentlyPlayed(ctx, limit)
+	})
+}
+
+func (c *Client) fetchRecentlyPlayed(ctx context.Context, limit int) ([]domain.Track, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 25
 	}

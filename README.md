@@ -146,8 +146,8 @@ SpotyGo/
 
 All files are written atomically with `0600` permissions:
 
-- **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), log `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`
+- **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`), library copy `~/Library/Caches/SpotyGo/library/`
+- **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`), library copy `~/.cache/SpotyGo/library/`
+- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), log `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`, library copy `%LOCALAPPDATA%\SpotyGo\library\`
 
 Changing only the UI language or image quality applies live without restarting Soloist.

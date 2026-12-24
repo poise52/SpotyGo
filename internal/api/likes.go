@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 const (
 	likedBatchSize   = 20
 	likedStateMaxAge = 10 * time.Minute
-	likedWarmPages   = 4
 )
 
 type likedState struct {
@@ -30,30 +30,37 @@ func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]
 	}
 
 	result, unknown := c.recallLiked(uris)
-	for start := 0; start < len(unknown); start += likedBatchSize {
-		batch := unknown[start:min(start+likedBatchSize, len(unknown))]
-		flags, err := c.fetchLiked(ctx, batch)
-		if isHTTPStatus(err, http.StatusForbidden, http.StatusNotFound) {
-			c.warmLikedCache(ctx)
-			c.likedMu.RLock()
-			for _, uri := range unknown[start:] {
-				result[uri] = c.likedCache[uri].liked
-			}
-			c.likedMu.RUnlock()
-			return result, nil
+	if len(unknown) == 0 {
+		return result, nil
+	}
+	index, err := c.syncLikedIndex(ctx)
+	if err == nil && !index.oversized {
+		for _, uri := range unknown {
+			_, result[uri] = index.uris[uri]
 		}
+		return result, nil
+	}
+	if err == nil || isHTTPStatus(err, http.StatusForbidden, http.StatusNotFound) {
+		err = c.checkLiked(ctx, unknown, result)
+	}
+	if isHTTPStatus(err, http.StatusTooManyRequests) && len(result) > 0 {
+		return result, nil
+	}
+	return result, err
+}
+
+func (c *Client) checkLiked(ctx context.Context, uris []string, result map[string]bool) error {
+	for batch := range slices.Chunk(uris, likedBatchSize) {
+		flags, err := c.fetchLiked(ctx, batch)
 		if err != nil {
-			if isHTTPStatus(err, http.StatusTooManyRequests) && len(result) > 0 {
-				return result, nil
-			}
-			return nil, err
+			return err
 		}
 		for i, uri := range batch[:min(len(batch), len(flags))] {
 			result[uri] = flags[i]
 			c.rememberLiked(uri, flags[i])
 		}
 	}
-	return result, nil
+	return nil
 }
 
 func (c *Client) recallLiked(uris []string) (map[string]bool, []string) {
@@ -97,30 +104,8 @@ func (c *Client) fetchLiked(ctx context.Context, uris []string) ([]bool, error) 
 		ids[i] = extractID(uri)
 	}
 	endpoint = "/me/tracks/contains?ids=" + url.QueryEscape(strings.Join(ids, ","))
-	return flags, c.doJSON(ctx, http.MethodGet, endpoint, nil, &flags)
-}
-
-func (c *Client) warmLikedCache(ctx context.Context) {
-	c.likedMu.RLock()
-	warmed := c.likedWarmed
-	c.likedMu.RUnlock()
-	if warmed {
-		return
-	}
-
-	for page := range likedWarmPages {
-		res, err := c.GetLikedTracks(ctx, page*50, 50)
-		if err != nil {
-			return
-		}
-		if len(res.Items) < 50 || (res.Total > 0 && (page+1)*50 >= res.Total) {
-			break
-		}
-	}
-
-	c.likedMu.Lock()
-	c.likedWarmed = true
-	c.likedMu.Unlock()
+	err = c.doJSON(ctx, http.MethodGet, endpoint, nil, &flags)
+	return flags, err
 }
 
 func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
@@ -143,5 +128,6 @@ func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
 		return err
 	}
 	c.rememberLiked(trimmed, liked)
+	c.editLikedIndex(trimmed, liked)
 	return nil
 }

@@ -146,8 +146,8 @@ SpotyGo/
 
 Все файлы сохраняются атомарно с правами `0600`:
 
-- **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), лог `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`
+- **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`), копия библиотеки `~/Library/Caches/SpotyGo/library/`
+- **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`), копия библиотеки `~/.cache/SpotyGo/library/`
+- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), лог `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`, копия библиотеки `%LOCALAPPDATA%\SpotyGo\library\`
 
 Смена языка интерфейса или качества обложек применяется мгновенно без перезапуска Soloist.

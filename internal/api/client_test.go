@@ -42,7 +42,7 @@ func newTestClient(baseURL string, userID string) *Client {
 			Authenticated: true,
 			Username:      userID,
 		},
-	})
+	}, newMemoryLibrary())
 	c.baseURL = baseURL
 	return c
 }
@@ -83,7 +83,7 @@ func TestDoJSONErrorParsingAndStatusHelpers(t *testing.T) {
 }
 
 func TestSetImageSize(t *testing.T) {
-	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{})
+	c := NewClient(slog.New(slog.DiscardHandler), &fakeAuth{}, newMemoryLibrary())
 	cases := []struct {
 		in   string
 		want string

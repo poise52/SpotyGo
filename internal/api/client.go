@@ -78,6 +78,7 @@ func newAPIError(method, pathAndQuery string, resp response) *apiError {
 
 type Client struct {
 	log        *slog.Logger
+	store      libraryStore
 	auth       domain.AuthProvider
 	httpClient *http.Client
 	throttle   *throttle
@@ -88,17 +89,18 @@ type Client struct {
 	mu        sync.RWMutex
 	imageSize string
 
-	likedMu     sync.RWMutex
-	likedCache  map[string]likedState
-	likedWarmed bool
-	likedCheck  chan struct{}
+	likedMu    sync.RWMutex
+	likedCache map[string]likedState
+	likedIndex *likedIndex
+	likedCheck chan struct{}
 }
 
 var _ domain.LibraryProvider = (*Client)(nil)
 
-func NewClient(log *slog.Logger, auth domain.AuthProvider) *Client {
+func NewClient(log *slog.Logger, auth domain.AuthProvider, store libraryStore) *Client {
 	return &Client{
 		log:        log,
+		store:      store,
 		auth:       auth,
 		httpClient: newHTTPClient(),
 		throttle:   newThrottle(),
@@ -128,7 +130,7 @@ func (c *Client) SetImageSize(size string) {
 func (c *Client) ResetSession() {
 	c.likedMu.Lock()
 	clear(c.likedCache)
-	c.likedWarmed = false
+	c.likedIndex = nil
 	c.likedMu.Unlock()
 	c.throttle.reset()
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -11,27 +13,59 @@ import (
 	"time"
 )
 
-type libraryStub struct {
-	mu        sync.Mutex
-	requested []string
-	limit     int
+type likedStub struct {
+	mu       sync.Mutex
+	liked    []string
+	hidden   int
+	refuse   bool
+	pages    int
+	contains int
 }
 
-func (s *libraryStub) answer(r *http.Request) (*http.Response, error) {
+func (s *likedStub) answer(r *http.Request) (*http.Response, error) {
 	time.Sleep(50 * time.Millisecond)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	uris := strings.Split(r.URL.Query().Get("uris"), ",")
-	if s.limit > 0 && len(s.requested)+len(uris) > s.limit {
+	if s.refuse {
 		return reply(http.StatusTooManyRequests, `{"error":{"reason":"QUOTA_EXCEEDED"}}`, "3600"), nil
 	}
-	s.requested = append(s.requested, uris...)
-	flags := make([]bool, len(uris))
-	for i := range flags {
-		flags[i] = true
+
+	query := r.URL.Query()
+	var body any
+	switch {
+	case r.Method != http.MethodGet:
+		return reply(http.StatusOK, "", ""), nil
+	case strings.HasSuffix(r.URL.Path, "/contains"):
+		uris := strings.Split(query.Get("uris"), ",")
+		s.contains += len(uris)
+		flags := make([]bool, len(uris))
+		for i, uri := range uris {
+			flags[i] = slices.Contains(s.liked, uri)
+		}
+		body = flags
+	default:
+		s.pages++
+		offset, _ := strconv.Atoi(query.Get("offset"))
+		items := []any{}
+		for i := offset; i < min(offset+likedPageSize, len(s.liked)+s.hidden); i++ {
+			if i < len(s.liked) {
+				items = append(items, map[string]any{"track": map[string]any{"uri": s.liked[i]}})
+			} else {
+				items = append(items, map[string]any{"track": nil})
+			}
+		}
+		body = map[string]any{"items": items, "total": len(s.liked) + s.hidden}
 	}
-	body, err := json.Marshal(flags)
-	return reply(http.StatusOK, string(body), ""), err
+	data, err := json.Marshal(body)
+	return reply(http.StatusOK, string(data), ""), err
+}
+
+func (s *likedStub) spent() (int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pages, contains := s.pages, s.contains
+	s.pages, s.contains = 0, 0
+	return pages, contains
 }
 
 func trackURIs(count int) []string {
@@ -42,46 +76,105 @@ func trackURIs(count int) []string {
 	return uris
 }
 
-func TestLikedStatesAreAskedOnce(t *testing.T) {
+func expectLiked(t *testing.T, c *Client, want map[string]bool) {
+	t.Helper()
+	uris := make([]string, 0, len(want))
+	for uri := range want {
+		uris = append(uris, uri)
+	}
+	got, err := c.GetLikedStates(t.Context(), uris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uri, liked := range want {
+		if state, known := got[uri]; !known || state != liked {
+			t.Errorf("%s: got %v (known %v), want %v", uri, state, known, liked)
+		}
+	}
+}
+
+func TestLikedTracksAreLoadedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		stub := &libraryStub{}
+		stub := &likedStub{liked: trackURIs(120), hidden: 3}
 		c := newFakeClient(stub.answer)
-		uris := trackURIs(20)
 
 		var group sync.WaitGroup
 		for range 3 {
 			group.Go(func() {
-				if states, err := c.GetLikedStates(t.Context(), uris); err != nil || len(states) != 20 {
-					t.Errorf("got %d states, %v", len(states), err)
-				}
+				expectLiked(t, c, map[string]bool{"spotify:track:t0": true, "spotify:track:t119": true, "spotify:track:x": false})
 			})
 		}
 		group.Wait()
-		if len(stub.requested) != 20 {
-			t.Fatalf("asked for %d tracks, want each of the 20 once", len(stub.requested))
+		if pages, contains := stub.spent(); pages != 3 || contains != 0 {
+			t.Fatalf("spent %d pages and %d checks, want 3 pages", pages, contains)
 		}
 
-		time.Sleep(likedStateMaxAge)
-		if _, err := c.GetLikedStates(t.Context(), uris[:1]); err != nil {
-			t.Fatal(err)
-		}
-		if len(stub.requested) != 21 {
-			t.Fatal("an outdated state was not checked again")
+		restarted := newFakeClient(stub.answer)
+		restarted.store = c.store
+		expectLiked(t, restarted, map[string]bool{"spotify:track:t119": true, "spotify:track:x": false})
+		if pages, contains := stub.spent(); pages != 1 || contains != 0 {
+			t.Fatalf("spent %d pages and %d checks after a restart, want a single page", pages, contains)
 		}
 	})
 }
 
-func TestLikedStatesSurviveQuota(t *testing.T) {
+func TestLikedTracksFollowOtherDevices(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		stub := &libraryStub{limit: 20}
+		stub := &likedStub{liked: trackURIs(120)}
 		c := newFakeClient(stub.answer)
+		expectLiked(t, c, map[string]bool{"spotify:track:new": false, "spotify:track:t100": true})
+		stub.spent()
 
-		states, err := c.GetLikedStates(t.Context(), trackURIs(30))
-		if err != nil || len(states) != 20 {
-			t.Fatalf("want the 20 states received before the quota, got %d, %v", len(states), err)
+		stub.liked = append([]string{"spotify:track:new"}, stub.liked...)
+		time.Sleep(likedStateMaxAge)
+		expectLiked(t, c, map[string]bool{"spotify:track:new": true, "spotify:track:t100": true})
+		if pages, _ := stub.spent(); pages != 1 {
+			t.Fatalf("an added track cost %d pages, want one", pages)
 		}
-		if _, err := c.GetLikedStates(t.Context(), trackURIs(30)[20:]); !isHTTPStatus(err, http.StatusTooManyRequests) {
-			t.Fatalf("want the quota error when nothing is known, got %v", err)
+
+		stub.liked = slices.DeleteFunc(stub.liked, func(uri string) bool { return uri == "spotify:track:t100" })
+		time.Sleep(likedStateMaxAge)
+		expectLiked(t, c, map[string]bool{"spotify:track:new": true, "spotify:track:t100": false})
+	})
+}
+
+func TestOwnLikesAreRememberedWithoutRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stub := &likedStub{liked: trackURIs(60)}
+		c := newFakeClient(stub.answer)
+		expectLiked(t, c, map[string]bool{"spotify:track:mine": false})
+		if err := c.SetLiked(t.Context(), "spotify:track:mine", true); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SetLiked(t.Context(), "spotify:track:t5", false); err != nil {
+			t.Fatal(err)
+		}
+		stub.refuse = true
+		expectLiked(t, c, map[string]bool{"spotify:track:mine": true, "spotify:track:t5": false})
+		time.Sleep(likedStateMaxAge)
+		expectLiked(t, c, map[string]bool{"spotify:track:mine": true, "spotify:track:t5": false, "spotify:track:t6": true})
+	})
+}
+
+func TestLikesWithoutSavedListReportQuota(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stub := &likedStub{refuse: true}
+		c := newFakeClient(stub.answer)
+		if _, err := c.GetLikedStates(t.Context(), trackURIs(2)); !isHTTPStatus(err, http.StatusTooManyRequests) {
+			t.Fatalf("got %v, want the quota error", err)
+		}
+	})
+}
+
+func TestHugeLibraryIsCheckedTrackByTrack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stub := &likedStub{liked: trackURIs(likedIndexLimit + 1)}
+		c := newFakeClient(stub.answer)
+		for range 2 {
+			expectLiked(t, c, map[string]bool{"spotify:track:t2500": true, "spotify:track:x": false})
+		}
+		if pages, contains := stub.spent(); pages != 1 || contains != 2 {
+			t.Fatalf("spent %d pages and %d checks, want one of each track", pages, contains)
 		}
 	})
 }
