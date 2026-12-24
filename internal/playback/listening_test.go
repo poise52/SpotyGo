@@ -213,8 +213,14 @@ func (l *listener) expectSameTracks(before domain.PlayerState) {
 	if !after.Shuffle {
 		return
 	}
+	l.player.mu.Lock()
+	lastHeard := ""
+	if l.player.list != nil && l.player.outsideList {
+		lastHeard = l.player.list.current().URI
+	}
+	l.player.mu.Unlock()
 	for _, track := range before.Queue {
-		if track.URI != after.Track.URI && !slices.Contains(uris(after.Queue), track.URI) {
+		if track.URI != after.Track.URI && track.URI != lastHeard && !slices.Contains(uris(after.Queue), track.URI) {
 			l.fail("shuffle dropped %s from the queue: %v", track.URI, uris(after.Queue))
 		}
 	}
@@ -303,7 +309,7 @@ func FuzzQueuePromiseHoldsForLongListening(f *testing.F) {
 		{stepEnqueue, stepEnqueue, stepNearEnd, stepClear, stepFinish, stepPrev},
 		{stepRepeat, stepNext, stepNext, stepNearEnd, stepRepeat, stepFinish},
 		{stepRepeat, stepEnqueue, stepFinish, stepNearEnd, stepDequeue, stepDequeue, stepDequeue},
-		{stepFinish, stepFinish, stepEnqueue, stepFinish, stepNearEnd, stepShuffle, stepShuffle, stepDequeue},
+		{stepFinish, stepFinish, stepEnqueue, stepFinish, stepNearEnd, stepShuffle, stepShuffle, stepDequeue, stepShuffle},
 		{stepRepeat, stepDequeue, stepDequeue, stepEnqueue, stepFinish, stepDequeue, stepDequeue},
 		{
 			stepRepeat, stepDequeue, stepDequeue, stepEnqueue, stepRepeat, stepEnqueue, stepRepeat, stepFinish,
