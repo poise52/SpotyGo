@@ -25,10 +25,7 @@ func TestSessionStoreLifecycle(t *testing.T) {
 	if err := store.Save(want); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(store.path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("session file mode %v, %v", info.Mode(), err)
-	}
+	expectPrivate(t, store.path)
 	if got, err := store.Load(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
