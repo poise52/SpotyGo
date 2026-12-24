@@ -259,13 +259,8 @@ func (p *Player) composeLocked() domain.PlayerState {
 				view.Repeat = domain.RepeatContext
 			}
 		}
-		if tracks := p.list.upcoming(upcomingLimit); len(tracks) > 0 {
+		if tracks := p.upcomingFromListLocked(); len(tracks) > 0 {
 			rest = tracks
-			if p.handoff != nil && p.handoff.fromList {
-				rest = slices.DeleteFunc(rest, func(track domain.Track) bool {
-					return track.QueueID == p.handoff.track.QueueID
-				})
-			}
 		}
 	}
 	view.Queue = append(upcoming, rest[:min(len(rest), upcomingLimit)]...)
@@ -274,6 +269,19 @@ func (p *Player) composeLocked() domain.PlayerState {
 	view.CanShuffle = p.station == nil && (ownTrack || p.raw.CanShuffle)
 	view.CanRepeat = view.Repeat != domain.RepeatOff || p.station == nil && (ownTrack || p.raw.CanRepeat)
 	return view
+}
+
+func (p *Player) upcomingFromListLocked() []domain.Track {
+	if p.handoff == nil || !p.handoff.fromList {
+		return p.list.upcoming(upcomingLimit)
+	}
+	handed := p.handoff.track.QueueID
+	position := p.list.positionOf(handed)
+	if position < 0 {
+		position = p.list.cursor
+	}
+	tracks := p.list.following(position, upcomingLimit)
+	return slices.DeleteFunc(tracks, func(track domain.Track) bool { return track.QueueID == handed })
 }
 
 func (p *Player) describeLocked(track *domain.Track) *domain.Track {

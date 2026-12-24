@@ -199,9 +199,9 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 		p.mu.Unlock()
 		return p.playFromQueue(ctx, queued)
 	}
-	if track.QueueID != "" && p.list != nil && p.list.moveTo(track.QueueID) {
+	if track.QueueID != "" && p.list != nil && p.list.positionOf(track.QueueID) >= 0 {
 		p.mu.Unlock()
-		return p.playListCurrent(ctx)
+		return p.playFromList(ctx, track)
 	}
 	contextURI, native, current := p.raw.ContextURI, slices.Clone(p.view.Queue), p.station
 	p.mu.Unlock()
@@ -235,7 +235,7 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
 	p.mu.Lock()
 	direct := p.list != nil || p.raw.Track == nil
-	pending := p.handoff != nil
+	pending := p.handoff
 	p.mu.Unlock()
 
 	if !direct {
@@ -245,7 +245,12 @@ func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
 		p.waitFor(ctx, handoffTimeout, func() bool {
 			return p.handoff == nil || indexQueued(p.raw.Queue, track.URI) >= 0
 		})
-		if pending {
+		if pending != nil {
+			p.mu.Lock()
+			if !pending.fromList {
+				p.queue = slices.Insert(slices.Clone(p.queue), 0, pending.track)
+			}
+			p.mu.Unlock()
 			if err := p.engine.Next(ctx); err != nil {
 				return err
 			}
@@ -265,6 +270,31 @@ func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
 		p.outsideList = p.list != nil
 	}
 	p.publishLocked()
+	return err
+}
+
+func (p *Player) playFromList(ctx context.Context, track domain.Track) error {
+	p.mu.Lock()
+	list, outside := p.list, p.outsideList
+	if list == nil {
+		p.mu.Unlock()
+		return domain.ErrTrackUnavailable
+	}
+	previous := list.current()
+	list.moveTo(track.QueueID)
+	p.mu.Unlock()
+
+	err := p.playListCurrent(ctx)
+	if err == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.list == list {
+		list.moveTo(previous.QueueID)
+		p.outsideList = outside
+		p.publishLocked()
+	}
 	return err
 }
 
@@ -356,9 +386,8 @@ func (p *Player) Next(ctx context.Context) error {
 	}
 	if p.list != nil {
 		if next, ok := p.list.next(); ok {
-			p.list.moveTo(next.QueueID)
 			p.mu.Unlock()
-			return p.playListCurrent(ctx)
+			return p.playFromList(ctx, next)
 		}
 	}
 	exhausted, current := p.stationExhaustedLocked(), p.station
@@ -386,12 +415,15 @@ func (p *Player) Prev(ctx context.Context) error {
 		return p.engine.Prev(ctx)
 	}
 	position := time.Duration(p.raw.PositionAt(time.Now().UnixMilli())) * time.Millisecond
-	if position > restartThreshold || (!p.outsideList && !p.list.back()) {
-		p.mu.Unlock()
-		return p.engine.Seek(ctx, 0)
+	target, ok := p.list.previous()
+	if p.outsideList {
+		target, ok = p.list.current(), true
 	}
 	p.mu.Unlock()
-	return p.playListCurrent(ctx)
+	if position > restartThreshold || !ok {
+		return p.engine.Seek(ctx, 0)
+	}
+	return p.playFromList(ctx, target)
 }
 
 func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
@@ -403,6 +435,9 @@ func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
 		defer p.mu.Unlock()
 		if p.list.shuffled != enabled {
 			p.list.setShuffled(enabled)
+			if enabled && p.handoff != nil && p.handoff.fromList {
+				p.list.playNext(p.handoff.track.QueueID)
+			}
 		}
 		p.publishLocked()
 		p.armHandoffLocked()

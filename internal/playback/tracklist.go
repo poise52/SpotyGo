@@ -97,12 +97,20 @@ func (l *trackList) next() (domain.Track, bool) {
 	return upcoming[0], true
 }
 
-func (l *trackList) back() bool {
+func (l *trackList) previous() (domain.Track, bool) {
 	if l.cursor == 0 {
-		return false
+		return domain.Track{}, false
 	}
-	l.cursor--
-	return true
+	return l.items[l.order[l.cursor-1]], true
+}
+
+func (l *trackList) stepBack() {
+	switch {
+	case l.cursor > 0:
+		l.cursor--
+	case l.wrap:
+		l.cursor = len(l.order) - 1
+	}
 }
 
 func (l *trackList) moveTo(queueID string) bool {
@@ -123,16 +131,32 @@ func (l *trackList) moveWhere(matches func(domain.Track) bool) bool {
 }
 
 func (l *trackList) upcoming(limit int) []domain.Track {
-	rest := l.order[l.cursor+1:]
-	if len(rest) == 0 && l.wrap {
-		rest = l.order
+	return l.following(l.cursor, limit)
+}
+
+func (l *trackList) following(position, limit int) []domain.Track {
+	count := len(l.order) - position - 1
+	if l.wrap {
+		count = len(l.order)
 	}
-	rest = rest[:min(limit, len(rest))]
-	tracks := make([]domain.Track, len(rest))
-	for i, index := range rest {
-		tracks[i] = l.items[index]
+	tracks := make([]domain.Track, min(limit, count))
+	for i := range tracks {
+		tracks[i] = l.items[l.order[(position+1+i)%len(l.order)]]
 	}
 	return tracks
+}
+
+func (l *trackList) positionOf(queueID string) int {
+	return slices.IndexFunc(l.order, func(index int) bool { return l.items[index].QueueID == queueID })
+}
+
+func (l *trackList) playNext(queueID string) {
+	position := l.positionOf(queueID)
+	if position <= l.cursor {
+		return
+	}
+	index := l.order[position]
+	l.order = slices.Insert(slices.Delete(l.order, position, position+1), l.cursor+1, index)
 }
 
 func (l *trackList) setShuffled(enabled bool) {
@@ -173,7 +197,7 @@ func (l *trackList) append(tracks []domain.Track, nextID func() string) {
 }
 
 func (l *trackList) remove(queueID string) bool {
-	position := slices.IndexFunc(l.order, func(index int) bool { return l.items[index].QueueID == queueID })
+	position := l.positionOf(queueID)
 	if position < 0 || position == l.cursor {
 		return false
 	}

@@ -66,6 +66,49 @@ func TestTrackListPlaysThroughWithRepeatAndShuffle(t *testing.T) {
 	}
 }
 
+func TestPrevReturnsFromTheUserQueueToTheList(t *testing.T) {
+	player, _, _ := newTestPlayer(t, true)
+	must(t, player.PlayTracks(t.Context(), makeTracks(4), "spotify:track:t1", "spotify:artist:a"))
+	must(t, player.Enqueue(t.Context(), domain.Track{URI: "spotify:track:q", Name: "Queued"}))
+	must(t, player.PlayQueued(t.Context(), player.State().Queue[0]))
+
+	for _, want := range []string{"spotify:track:t1", "spotify:track:t0"} {
+		must(t, player.Prev(t.Context()))
+		if got := player.State().Track.URI; got != want {
+			t.Fatalf("prev played %s, want %s", got, want)
+		}
+	}
+}
+
+func TestFailedStartKeepsThePlaceInTheList(t *testing.T) {
+	moves := map[string]func(*Player) error{
+		"next":   func(p *Player) error { return p.Next(t.Context()) },
+		"prev":   func(p *Player) error { return p.Prev(t.Context()) },
+		"queued": func(p *Player) error { return p.PlayQueued(t.Context(), p.State().Queue[1]) },
+	}
+	for name, move := range moves {
+		t.Run(name, func(t *testing.T) {
+			player, engine, _ := newTestPlayer(t, true)
+			must(t, player.PlayTracks(t.Context(), makeTracks(6), "spotify:track:t2", "spotify:artist:a"))
+			before := uris(player.State().Queue)
+
+			engine.playErr = domain.ErrEngineOffline
+			if err := move(player); !errors.Is(err, domain.ErrEngineOffline) {
+				t.Fatalf("expected the engine error, got %v", err)
+			}
+			if after := uris(player.State().Queue); !slices.Equal(after, before) {
+				t.Fatalf("a failed start moved the queue to %v, was %v", after, before)
+			}
+
+			engine.playErr = nil
+			must(t, player.Next(t.Context()))
+			if got := player.State().Track.URI; got != before[0] {
+				t.Fatalf("a failed start skipped %s and played %s", before[0], got)
+			}
+		})
+	}
+}
+
 func TestLikedTracksLoadRemainingPages(t *testing.T) {
 	player, _, catalog := newTestPlayer(t, true)
 	catalog.liked = makeTracks(170)

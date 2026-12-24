@@ -20,6 +20,7 @@ type fakeEngine struct {
 	active    bool
 	calls     []string
 	queueErr  error
+	playErr   error
 	liveJam   bool
 	offline   bool
 	holdStart bool
@@ -61,6 +62,9 @@ func (f *fakeEngine) start(uri string) {
 
 func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 	f.record("play " + uri)
+	if f.playErr != nil {
+		return f.playErr
+	}
 	if !strings.HasPrefix(uri, trackURIPrefix) && !f.liveJam {
 		f.update(false, func() { f.state.IsJam = false; f.state.ContextURI = uri })
 	}

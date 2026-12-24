@@ -41,11 +41,25 @@ func (p *Player) Enqueue(ctx context.Context, track domain.Track) error {
 func (p *Player) Dequeue(queueID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, ok := p.takeQueuedLocked(queueID); !ok && (p.list == nil || !p.list.remove(queueID)) {
+	if _, ok := p.takeQueuedLocked(queueID); !ok && !p.removeFromListLocked(queueID) {
 		return
 	}
 	p.publishLocked()
 	p.armHandoffLocked()
+}
+
+func (p *Player) removeFromListLocked(queueID string) bool {
+	if p.list == nil {
+		return false
+	}
+	if p.outsideList && p.list.current().QueueID == queueID {
+		if len(p.list.items) == 1 {
+			p.list, p.outsideList = nil, false
+			return true
+		}
+		p.list.stepBack()
+	}
+	return p.list.remove(queueID)
 }
 
 func (p *Player) ClearQueue() {

@@ -5,7 +5,10 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"spotygo/internal/domain"
 )
 
 func TestQueueStaysLocalUntilTrackEnds(t *testing.T) {
@@ -78,4 +81,21 @@ func TestFailedHandoffReturnsTrackToQueue(t *testing.T) {
 	if queue := player.State().Queue; len(queue) != 3 || queue[0].QueueID == "" {
 		t.Fatalf("track must return to the queue: %+v", queue)
 	}
+}
+
+func TestRepeatedTrackIsNotFollowedByTheQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		player, engine, _ := newTestPlayer(t, true)
+		must(t, player.PlayTracks(t.Context(), makeTracks(4), "spotify:track:t1", "spotify:artist:a"))
+		must(t, player.SetRepeat(t.Context(), domain.RepeatTrack))
+		engine.took()
+
+		nearEnd(engine)
+		time.Sleep(handoffLead)
+		synctest.Wait()
+		if calls := engine.took(); len(calls) != 0 {
+			t.Fatalf("a repeated track was followed by %v", calls)
+		}
+		player.Close()
+	})
 }

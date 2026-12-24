@@ -58,8 +58,12 @@ func TestTrackListWrapAndBounds(t *testing.T) {
 	if next, ok := list.next(); !ok || next.URI != "spotify:track:t0" {
 		t.Fatalf("repeat must wrap to the first track, got %+v", next)
 	}
-	if !list.back() || !list.back() || list.back() {
-		t.Fatal("back must stop at the first track")
+	if previous, ok := list.previous(); !ok || previous.URI != "spotify:track:t1" {
+		t.Fatalf("unexpected previous track: %+v", previous)
+	}
+	list.moveToURI("spotify:track:t0")
+	if _, ok := list.previous(); ok {
+		t.Fatal("first track must not have a predecessor")
 	}
 }
 
