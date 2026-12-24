@@ -35,7 +35,7 @@ func TestEngineRemembersItsOwnVolume(t *testing.T) {
 	store := &memoryVolume{percent: 34}
 	engine := NewEngine(slog.New(slog.NewTextHandler(io.Discard, nil)), &testEventBus{states: make(chan domain.PlayerState, 32)}, store, "SpotyGo-Test")
 	receive := func(raw string) { engine.handleMessage(context.Background(), []byte(raw)) }
-	if got := engine.State().Volume; got != 34 {
+	if got := engine.State().Volume; got != 17 {
 		t.Fatalf("started at %d, want the saved volume", got)
 	}
 
@@ -53,6 +53,26 @@ func TestEngineRemembersItsOwnVolume(t *testing.T) {
 	}
 	if got, _ := store.Load(); got != 49 || store.saves != 1 {
 		t.Fatalf("saved %d in %d writes, want 49 in one", got, store.saves)
+	}
+}
+
+func TestVolumeOfAnotherDeviceIsNotScaled(t *testing.T) {
+	engine := NewEngine(slog.New(slog.DiscardHandler), &testEventBus{states: make(chan domain.PlayerState, 32)}, &memoryVolume{percent: 34}, "SpotyGo-Test")
+	receive := func(raw string) { engine.handleMessage(context.Background(), []byte(raw)) }
+
+	for _, step := range []struct {
+		message string
+		want    int
+	}{
+		{`{"type":"playback_state","status":"idle","is_active":false,"volume":34}`, 17},
+		{`{"type":"playback_state","status":"playing","is_active":false,"volume":34,"item":{"uri":"spotify:track:a"}}`, 34},
+		{`{"type":"volume_changed","volume":5}`, 5},
+		{`{"type":"playback_state","status":"playing","is_active":true,"volume":34,"item":{"uri":"spotify:track:a"}}`, 17},
+	} {
+		receive(step.message)
+		if got := engine.State().Volume; got != step.want {
+			t.Fatalf("after %s volume is %d, want %d", step.message, got, step.want)
+		}
 	}
 }
 

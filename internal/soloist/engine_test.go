@@ -155,6 +155,14 @@ func TestEngineOutgoingCommands(t *testing.T) {
 		t.Fatalf("unexpected clamped low volume cmd: %+v", cmd)
 	}
 
+	if err := eng.SetVolume(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	cmd = waitCmd(t, recvCh)
+	if cmd["command"] != "set_volume" || cmd["volume"] != float64(26) {
+		t.Fatalf("unexpected scaled volume cmd: %+v", cmd)
+	}
+
 	if err := eng.SetVolume(ctx, 150); err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +286,7 @@ func TestEngineIncomingHandlersAndQueueProtection(t *testing.T) {
 	})
 
 	st := waitState(t, bus.states)
-	if !eng.IsActive() || !st.IsJam || !st.Shuffle || st.Repeat != domain.RepeatContext || st.Volume != 72 {
+	if !eng.IsActive() || !st.IsJam || !st.Shuffle || st.Repeat != domain.RepeatContext || st.Volume != 61 {
 		t.Fatalf("unexpected playback_state: active=%v state=%+v", eng.IsActive(), st)
 	}
 
@@ -469,7 +477,7 @@ func TestEngineResetsStateWhenConnectionDrops(t *testing.T) {
 	_ = conn.CloseNow()
 
 	st := waitState(t, bus.states)
-	if eng.IsRunning() || eng.IsActive() || st.Status != domain.StatusStopped || st.Track != nil || st.Volume != 33 {
+	if eng.IsRunning() || eng.IsActive() || st.Status != domain.StatusStopped || st.Track != nil || st.Volume != 16 {
 		t.Fatalf("unexpected state after disconnect: %+v", st)
 	}
 	if err := eng.Pause(context.Background()); !errors.Is(err, domain.ErrEngineOffline) {

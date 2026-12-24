@@ -100,8 +100,8 @@ func (e *Engine) onPlaybackState(ctx context.Context, msg wsPlaybackState) {
 	applyPosition(&e.state, msg.Position)
 	applyOptions(&e.state, msg.Options)
 	applyActions(&e.state, msg.AvailableActions)
-	e.state.Volume = msg.Volume
 	e.isActive = msg.IsActive
+	e.applyVolumeLocked(msg.Volume)
 	needsQueue := !idle && len(e.state.Queue) == 0
 	e.mu.Unlock()
 	if msg.IsActive {
@@ -157,9 +157,22 @@ func (e *Engine) applyItemLocked(item wsItem) bool {
 }
 
 func (e *Engine) onVolumeChanged(msg wsVolumeChanged) {
-	e.mutate(func(state *domain.PlayerState) { state.Volume = msg.Volume })
-	if e.IsActive() {
+	e.mu.Lock()
+	e.applyVolumeLocked(msg.Volume)
+	active := e.isActive
+	e.mu.Unlock()
+	if active {
 		e.volume.remember(msg.Volume)
+	}
+	e.notify(false)
+}
+
+func (e *Engine) applyVolumeLocked(percent int) {
+	playsElsewhere := !e.isActive && e.state.Status != domain.StatusStopped
+	if playsElsewhere {
+		e.state.Volume = percent
+	} else {
+		e.state.Volume = e.scale.fromEngine(percent)
 	}
 }
 

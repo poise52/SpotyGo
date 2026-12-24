@@ -29,6 +29,7 @@ type Engine struct {
 	done      chan struct{}
 
 	volume *volumeMemory
+	scale  *volumeScale
 
 	writeMu  sync.Mutex
 	notifyMu sync.Mutex
@@ -47,16 +48,17 @@ type Engine struct {
 var _ domain.PlayerEngine = (*Engine)(nil)
 
 func NewEngine(log *slog.Logger, bus domain.EventBus, volumes domain.VolumeStore, deviceName string) *Engine {
-	volume := newVolumeMemory(log, volumes)
+	volume, scale := newVolumeMemory(log, volumes), newVolumeScale()
 	return &Engine{
 		log:        log,
 		bus:        bus,
 		deviceName: deviceName,
 		volume:     volume,
+		scale:      scale,
 		settings:   domain.DefaultAppSettings(),
 		state: domain.PlayerState{
 			Status:     domain.StatusStopped,
-			Volume:     volume.recall(),
+			Volume:     scale.fromEngine(volume.recall()),
 			Repeat:     domain.RepeatOff,
 			DeviceName: deviceName,
 		},
@@ -156,11 +158,11 @@ func (e *Engine) Deactivate(ctx context.Context) error {
 }
 
 func (e *Engine) SetVolume(ctx context.Context, volume int) error {
-	volume = domain.ClampVolume(volume)
-	if err := e.sendCommand(ctx, map[string]any{"command": "set_volume", "volume": volume}); err != nil {
+	percent := e.scale.toEngine(volume)
+	if err := e.sendCommand(ctx, map[string]any{"command": "set_volume", "volume": percent}); err != nil {
 		return err
 	}
-	e.volume.remember(volume)
+	e.volume.remember(percent)
 	return nil
 }
 
