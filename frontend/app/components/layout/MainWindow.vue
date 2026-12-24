@@ -37,6 +37,7 @@ watch(
       ])
     } else {
       libraryStore.reset()
+      playerStore.restoreRecentlyPlayed(null)
     }
   },
   { immediate: true },

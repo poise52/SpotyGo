@@ -206,6 +206,8 @@ export const useLibraryStore = defineStore('library', () => {
     loadingArtists: saved.loadingArtists,
     loadingLibrary: saved.loadingLibrary,
     loadLibrary: saved.loadLibrary,
+    saveLibrary: saved.saveLibrary,
+    restoreLibrary: saved.restoreLibrary,
     ...featured,
     history: views.history,
     canGoBack: views.canGoBack,

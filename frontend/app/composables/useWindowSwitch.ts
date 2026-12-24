@@ -1,10 +1,14 @@
 import * as WindowService from '~/bindings/spotygo/internal/service/windowservice'
+import type { Track } from '~/bindings/spotygo/internal/domain/models'
+import type { LibrarySnapshot } from '~/composables/library/useSavedLibrary'
 import type { HistorySnapshot } from '~/composables/library/useViewHistory'
 import type { RightPanelMode } from '~/composables/player/useRightPanel'
 
 interface WindowView {
   history: HistorySnapshot
   rightPanel: RightPanelMode
+  library: LibrarySnapshot
+  recentlyPlayed: Track[] | null
 }
 
 export function useWindowSwitch() {
@@ -16,6 +20,8 @@ export function useWindowSwitch() {
     const view: WindowView = {
       history: libraryStore.saveHistory(),
       rightPanel: playerStore.rightPanel,
+      library: libraryStore.saveLibrary(),
+      recentlyPlayed: playerStore.saveRecentlyPlayed(),
     }
     await run(() => WindowService.ShowMini(JSON.stringify(view)))
   }
@@ -29,6 +35,8 @@ export function useWindowSwitch() {
     if (!saved) return false
     const view: WindowView = JSON.parse(saved)
     playerStore.showRightPanel(view.rightPanel)
+    playerStore.restoreRecentlyPlayed(view.recentlyPlayed)
+    libraryStore.restoreLibrary(view.library)
     libraryStore.restoreHistory(view.history)
     return true
   }
