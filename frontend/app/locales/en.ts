@@ -168,6 +168,8 @@ export const en = {
   'player.deviceActive': 'Active',
   'player.deviceFallback': 'Device',
   'player.volume': 'Volume',
+  'player.openMini': 'Open miniplayer',
+  'player.closeMini': 'Back to the full window',
   'player.jamBanner': 'Jam active · Queue available',
 
   'nowPlaying.title': 'Now playing',

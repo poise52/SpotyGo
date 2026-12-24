@@ -10,6 +10,11 @@ export interface HistoryEntry {
   query?: string
 }
 
+export interface HistorySnapshot {
+  entries: HistoryEntry[]
+  index: number
+}
+
 const MAX_HISTORY_ENTRIES = 50
 
 function entryKey(entry: HistoryEntry): string {
@@ -37,6 +42,15 @@ export function useViewHistory(apply: (entry: HistoryEntry) => void) {
     apply(entry)
   }
 
+  function saveHistory(): HistorySnapshot {
+    return { entries: history.value, index: historyIndex.value }
+  }
+
+  function restoreHistory(snapshot: HistorySnapshot) {
+    history.value = snapshot.entries
+    moveTo(snapshot.index)
+  }
+
   function resetHistory() {
     history.value = []
     historyIndex.value = -1
@@ -48,6 +62,8 @@ export function useViewHistory(apply: (entry: HistoryEntry) => void) {
     canGoBack,
     canGoForward,
     pushHistory,
+    saveHistory,
+    restoreHistory,
     resetHistory,
     goBack: () => moveTo(historyIndex.value - 1),
     goForward: () => moveTo(historyIndex.value + 1),

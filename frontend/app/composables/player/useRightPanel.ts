@@ -17,6 +17,7 @@ export function useRightPanel() {
     rightPanel,
     queueOpen,
     nowPlayingOpen,
+    showRightPanel: show,
     openQueue: () => show('queue'),
     closeRightPanel: () => show('none'),
     toggleQueue: () => toggle('queue'),

@@ -157,6 +157,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loading,
     saving,
     loadPlatform,
+    readSettings,
     whenRead,
     load,
     save,

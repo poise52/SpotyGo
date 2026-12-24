@@ -151,6 +151,10 @@
   }
 }
 
+@utility no-drag {
+  --wails-draggable: no-drag;
+}
+
 @utility defer-shelf {
   content-visibility: auto;
   contain-intrinsic-size: auto 280px;

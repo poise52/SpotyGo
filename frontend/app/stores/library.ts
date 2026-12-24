@@ -211,6 +211,8 @@ export const useLibraryStore = defineStore('library', () => {
     canGoForward: views.canGoForward,
     goBack: views.goBack,
     goForward: views.goForward,
+    saveHistory: views.saveHistory,
+    restoreHistory: views.restoreHistory,
     tracks: pager.tracks,
     totalTracks: pager.totalTracks,
     loadingTracks: pager.loadingTracks,

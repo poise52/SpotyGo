@@ -3,6 +3,7 @@
 package app
 
 import (
+	"sync"
 	"time"
 
 	"github.com/ebitengine/purego/objc"
@@ -32,19 +33,39 @@ type windowZoom struct {
 	stop      chan struct{}
 }
 
+var (
+	registerZoom sync.Once
+	windowZooms  = map[objc.ID]*windowZoom{}
+)
+
 func enableSmoothZoom(window application.Window) {
+	var handle objc.ID
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		application.InvokeSync(func() {
-			handle := objc.ID(uintptr(window.NativeWindow()))
+			handle = objc.ID(uintptr(window.NativeWindow()))
 			if handle == 0 {
 				return
 			}
-			zoom := &windowZoom{}
-			handle.Class().AddMethod(
-				objc.RegisterName("zoom:"),
-				objc.NewIMP(func(self objc.ID, _ objc.SEL, _ objc.ID) { zoom.toggle(self) }),
-				"v@:@",
-			)
+			windowZooms[handle] = &windowZoom{}
+			registerZoom.Do(func() {
+				handle.Class().AddMethod(
+					objc.RegisterName("zoom:"),
+					objc.NewIMP(func(self objc.ID, _ objc.SEL, _ objc.ID) {
+						if zoom, ok := windowZooms[self]; ok {
+							zoom.toggle(self)
+						}
+					}),
+					"v@:@",
+				)
+			})
+		})
+	})
+	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		application.InvokeSync(func() {
+			if zoom, ok := windowZooms[handle]; ok {
+				zoom.cancel()
+				delete(windowZooms, handle)
+			}
 		})
 	})
 }

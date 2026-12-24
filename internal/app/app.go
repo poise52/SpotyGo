@@ -101,6 +101,7 @@ func Run(embeddedAssets fs.FS) error {
 	authService := service.NewAuthService(authClient)
 	playerService := service.NewPlayerService(player, soloistEngine, libraryClient)
 	libraryService := service.NewLibraryService(libraryClient)
+	windows := newWindowSwitcher()
 
 	applySettings := func(ctx context.Context, prev, next domain.AppSettings) error {
 		authClient.Configure(next.SpotifyClientID, next.OAuthRedirectPort)
@@ -132,14 +133,19 @@ func Run(embeddedAssets fs.FS) error {
 			application.NewService(playerService),
 			application.NewService(libraryService),
 			application.NewService(settingsService),
+			application.NewService(service.NewWindowService(windows)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(distFS),
 		},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+		},
+		Linux: application.LinuxOptions{
+			DisableQuitOnLastWindowClosed: true,
 		},
 		OnShutdown: func() {
+			windows.Stop()
 			player.Close()
 			if err := soloistEngine.Close(); err != nil {
 				logger.Warn("soloist shutdown error", "error", err)
@@ -167,22 +173,7 @@ func Run(embeddedAssets fs.FS) error {
 		}
 	}()
 
-	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             "main",
-		Title:            AppName,
-		Width:            1120,
-		Height:           720,
-		MinWidth:         880,
-		MinHeight:        580,
-		BackgroundColour: application.NewRGB(5, 5, 5),
-		URL:              "/",
-		Mac: application.MacWindow{
-			TitleBar:                application.MacTitleBarHiddenInset,
-			InvisibleTitleBarHeight: 38,
-		},
-	})
-	enableSmoothZoom(window)
-	enableSeamlessBackdrop(window)
+	windows.Start(wailsApp)
 
 	return wailsApp.Run()
 }

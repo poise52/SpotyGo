@@ -170,6 +170,8 @@ export const ru: Record<MessageKey, string> = {
   'player.deviceActive': 'Активно',
   'player.deviceFallback': 'Устройство',
   'player.volume': 'Громкость',
+  'player.openMini': 'Открыть мини-плеер',
+  'player.closeMini': 'Вернуться к большому окну',
   'player.jamBanner': 'Джем активен · Очередь доступна',
 
   'nowPlaying.title': 'Сейчас играет',

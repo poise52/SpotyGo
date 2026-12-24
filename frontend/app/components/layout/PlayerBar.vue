@@ -3,27 +3,17 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Heart,
   Laptop,
   ListOrdered,
   Loader2,
   Music2,
-  Pause,
-  Play,
+  PictureInPicture2,
   RefreshCw,
-  Repeat,
-  Repeat1,
-  Shuffle,
-  SkipBack,
-  SkipForward,
   Smartphone,
   Speaker,
   SquarePlay,
   Tv,
   Users,
-  Volume1,
-  Volume2,
-  VolumeX,
 } from '@lucide/vue'
 import {
   PopoverContent,
@@ -31,34 +21,20 @@ import {
   PopoverRoot,
   PopoverTrigger,
 } from 'reka-ui'
-import PlaybackProgress from '~/components/layout/PlaybackProgress.vue'
+import LikeButton from '~/components/player/LikeButton.vue'
+import PlaybackProgress from '~/components/player/PlaybackProgress.vue'
+import TransportControls from '~/components/player/TransportControls.vue'
+import VolumeIcon from '~/components/player/VolumeIcon.vue'
+import VolumeSlider from '~/components/player/VolumeSlider.vue'
 import { vTrackMenu } from '~/composables/useTrackMenu'
-import { Slider } from '~/components/ui/slider'
-import { RepeatMode } from '~/bindings/spotygo/internal/domain/models'
 import { formatArtists } from '~/utils/format'
 
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 const { t } = useI18n()
+const { openMini } = useWindowSwitch()
 
 const devicesOpen = ref(false)
-
-const isCurrentLiked = computed(() => {
-  const uri = playerStore.currentTrack?.uri
-  return Boolean(uri && libraryStore.likedMap[uri])
-})
-
-function onVolumeChange(values: number[] | undefined) {
-  const next = values?.[0]
-  if (next === undefined) return
-  playerStore.setVolume(next)
-}
-
-function onVolumeCommit(values: number[] | undefined) {
-  const next = values?.[0]
-  if (next === undefined) return
-  void playerStore.commitVolume(next)
-}
 
 function onDevicesOpenChange(open: boolean) {
   devicesOpen.value = open
@@ -159,19 +135,7 @@ async function selectDevice(deviceId: string) {
           </p>
         </div>
 
-        <button
-          type="button"
-          :aria-label="isCurrentLiked ? t('tracklist.unlike') : t('tracklist.like')"
-          :class="[
-            'size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
-            isCurrentLiked
-              ? 'text-primary'
-              : 'text-muted-foreground hover:text-foreground',
-          ]"
-          @click="libraryStore.toggleLike(playerStore.currentTrack.uri)"
-        >
-          <Heart :class="['size-4', isCurrentLiked ? 'fill-current' : '']" />
-        </button>
+        <LikeButton :uri="playerStore.currentTrack.uri" />
       </div>
 
       <div v-else class="w-[30%] min-w-[210px] flex items-center gap-3">
@@ -186,77 +150,7 @@ async function selectDevice(deviceId: string) {
       </div>
 
       <div class="w-[40%] max-w-[620px] flex flex-col items-center gap-1.5">
-        <div class="flex items-center gap-4">
-          <button
-            type="button"
-            :aria-label="t('player.shuffle')"
-            :title="t('player.shuffle')"
-            :disabled="!playerStore.state.canShuffle"
-            :class="[
-              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none',
-              playerStore.state.shuffle
-                ? 'text-primary'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="playerStore.toggleShuffle()"
-          >
-            <Shuffle class="size-4" />
-            <span
-              v-if="playerStore.state.shuffle"
-              class="absolute bottom-0.5 size-1 rounded-full bg-primary"
-            />
-          </button>
-
-          <button
-            type="button"
-            :aria-label="t('player.previous')"
-            class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            @click="playerStore.prev()"
-          >
-            <SkipBack class="size-4 fill-current" />
-          </button>
-
-          <button
-            type="button"
-            :aria-label="t('player.playPause')"
-            class="size-9 rounded-full bg-foreground text-background flex items-center justify-center hover:scale-[1.04] active:scale-95 transition-transform duration-150 cursor-pointer"
-            @click="playerStore.togglePlay()"
-          >
-            <Loader2 v-if="playerStore.isLoading" class="size-4 animate-spin" />
-            <Pause v-else-if="playerStore.isPlaying" class="size-4 fill-current" />
-            <Play v-else class="size-4 fill-current ml-0.5" />
-          </button>
-
-          <button
-            type="button"
-            :aria-label="t('player.next')"
-            class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            @click="playerStore.next()"
-          >
-            <SkipForward class="size-4 fill-current" />
-          </button>
-
-          <button
-            type="button"
-            :aria-label="t('player.repeat')"
-            :disabled="!playerStore.state.canRepeat"
-            :class="[
-              'relative size-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none',
-              playerStore.state.repeat !== RepeatMode.RepeatOff
-                ? 'text-primary'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="playerStore.cycleRepeat()"
-          >
-            <Repeat1 v-if="playerStore.state.repeat === RepeatMode.RepeatTrack" class="size-4" />
-            <Repeat v-else class="size-4" />
-            <span
-              v-if="playerStore.state.repeat !== RepeatMode.RepeatOff"
-              class="absolute bottom-0.5 size-1 rounded-full bg-primary"
-            />
-          </button>
-        </div>
-
+        <TransportControls />
         <PlaybackProgress />
       </div>
 
@@ -390,19 +284,20 @@ async function selectDevice(deviceId: string) {
           class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 ml-1"
           @click="playerStore.toggleMute()"
         >
-          <VolumeX v-if="playerStore.state.volume === 0" class="size-4" />
-          <Volume1 v-else-if="playerStore.state.volume < 50" class="size-4" />
-          <Volume2 v-else class="size-4" />
+          <VolumeIcon />
         </button>
 
-        <Slider
-          :model-value="[playerStore.state.volume]"
-          :max="100"
-          :step="1"
-          class="w-24 cursor-pointer [&_[data-slot=slider-track]]:h-1 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-thumb]]:opacity-0 hover:[&_[data-slot=slider-thumb]]:opacity-100 focus-within:[&_[data-slot=slider-thumb]]:opacity-100 [&_[data-slot=slider-range]]:bg-foreground hover:[&_[data-slot=slider-range]]:bg-primary"
-          @update:model-value="onVolumeChange"
-          @value-commit="onVolumeCommit"
-        />
+        <VolumeSlider class="w-24" />
+
+        <button
+          type="button"
+          :aria-label="t('player.openMini')"
+          :title="t('player.openMini')"
+          class="size-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+          @click="openMini"
+        >
+          <PictureInPicture2 class="size-4" />
+        </button>
       </div>
     </div>
 

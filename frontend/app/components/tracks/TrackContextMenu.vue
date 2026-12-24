@@ -23,33 +23,21 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from 'reka-ui'
-import { toast } from 'vue-sonner'
 import type { Artist } from '~/bindings/spotygo/internal/domain/models'
+import { trackShareUrl } from '~/utils/spotifyLink'
 
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const { t } = useI18n()
 const { target, reset, confirm } = useTrackMenu()
+const copyText = useCopyText()
 
 const track = computed(() => target.value?.track)
 const isLiked = computed(() => Boolean(track.value && libraryStore.likedMap[track.value.uri]))
 const artistsWithUri = computed(() => (track.value?.artists ?? []).filter((a): a is Artist => Boolean(a.uri)))
 const showRemove = computed(() => Boolean(target.value?.playlistUri && target.value.canRemoveFromPlaylist))
 
-const trackShareUrl = computed(() => {
-  const id = track.value?.id || track.value?.uri.split(':')[2] || ''
-  return id ? `https://open.spotify.com/track/${id}` : ''
-})
-
-async function copyText(text: string, message: string) {
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.success(message)
-  } catch {
-    toast.error(t('common.copyFailed'))
-  }
-}
+const shareUrl = computed(() => (track.value ? trackShareUrl(track.value) : ''))
 
 function removeFromCurrentPlaylist() {
   if (!target.value?.playlistUri) return
@@ -205,9 +193,9 @@ function openSingleArtist() {
               class="z-50 min-w-[220px] rounded-md bg-popover border border-border p-1 text-popover-foreground shadow-xl outline-none"
             >
               <ContextMenuItem
-                v-if="trackShareUrl"
+                v-if="shareUrl"
                 class="flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-xs font-medium text-foreground outline-none select-none cursor-pointer data-[highlighted]:bg-accent"
-                @select="copyText(trackShareUrl, t('menu.trackLinkCopied'))"
+                @select="copyText(shareUrl, t('menu.trackLinkCopied'))"
               >
                 <Copy class="size-4 text-muted-foreground shrink-0" />
                 <span>{{ t('menu.copyTrackLink') }}</span>

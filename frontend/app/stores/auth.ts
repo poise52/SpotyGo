@@ -6,6 +6,7 @@ import { AuthStatus } from '~/bindings/spotygo/internal/domain/models'
 export const useAuthStore = defineStore('auth', () => {
   const { t } = useI18n()
   const status = ref<AuthStatus>(new AuthStatus())
+  const checked = ref(false)
   const loading = ref(false)
   let signingOut = false
 
@@ -22,6 +23,8 @@ export const useAuthStore = defineStore('auth', () => {
       status.value = await AuthService.GetStatus()
     } catch (err) {
       toast.error(t('toast.sessionCheckFailed', { err: String(err) }))
+    } finally {
+      checked.value = true
     }
   }
 
@@ -89,6 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     status,
+    checked,
     loading,
     isAuthenticated,
     displayName,

@@ -6,12 +6,14 @@ import * as LibraryService from "./libraryservice.js";
 import * as PlayerService from "./playerservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SystemService from "./systemservice.js";
+import * as WindowService from "./windowservice.js";
 export {
     AuthService,
     LibraryService,
     PlayerService,
     SettingsService,
-    SystemService
+    SystemService,
+    WindowService
 };
 
 export {

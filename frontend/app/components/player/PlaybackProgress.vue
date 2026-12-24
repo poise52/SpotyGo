@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import RollingTime from '~/components/layout/RollingTime.vue'
+import RollingTime from '~/components/player/RollingTime.vue'
 import { Slider } from '~/components/ui/slider'
 import { formatDuration } from '~/utils/format'
+
+defineProps<{ stacked?: boolean }>()
 
 const playerStore = usePlayerStore()
 const { displayMs, onDrag, onCommit } = usePlayerProgress()
@@ -11,12 +13,12 @@ const fillOffset = computed(() => Math.min(displayMs.value / maxMs.value, 1) * 1
 </script>
 
 <template>
-  <div class="w-full flex items-center gap-2.5 text-[11px] text-muted-foreground">
-    <span class="w-9 flex justify-end">
+  <div :class="['w-full flex items-center text-[11px] text-muted-foreground', stacked ? 'flex-wrap justify-between gap-y-1.5' : 'gap-2.5']">
+    <span :class="['w-9 flex', stacked ? '' : 'justify-end']">
       <RollingTime :ms="displayMs" />
     </span>
 
-    <div class="group relative flex-1 flex items-center">
+    <div :class="['group relative flex items-center', stacked ? 'order-last basis-full' : 'flex-1']">
       <Slider
         :model-value="[displayMs]"
         :max="maxMs"
@@ -34,7 +36,7 @@ const fillOffset = computed(() => Math.min(displayMs.value / maxMs.value, 1) * 1
       </div>
     </div>
 
-    <span class="w-9 tabular-nums">
+    <span :class="['w-9 tabular-nums', stacked ? 'text-right' : '']">
       {{ formatDuration(playerStore.state.durationMs) }}
     </span>
   </div>
