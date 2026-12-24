@@ -1,7 +1,6 @@
 export const en = {
   'common.appName': 'SpotyGo',
   'common.unknownArtist': 'Unknown artist',
-  'common.spotify': 'Spotify',
   'common.errorSpotify': 'Spotify error',
   'common.play': 'Play',
   'common.playTrack': 'Play track',

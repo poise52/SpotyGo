@@ -50,10 +50,9 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
   async function loadMoreTracks() {
     if (!loader || !hasMoreTracks.value || loadingMoreTracks.value) return
     const seq = requestSeq
-    const load = loader
     loadingMoreTracks.value = true
     try {
-      const page = await load(nextOffset.value)
+      const page = await loadUnshiftedPage(loader)
       if (seq === requestSeq) append(page)
     } catch {
       return
@@ -62,12 +61,21 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
     }
   }
 
-  function remove(uri: string) {
-    const position = tracks.value.findIndex((track) => track.uri === uri)
-    if (position === -1) return
-    tracks.value = tracks.value.filter((_, index) => index !== position)
-    totalTracks.value = Math.max(0, totalTracks.value - 1)
-    nextOffset.value = Math.max(0, nextOffset.value - 1)
+  async function loadUnshiftedPage(load: PageLoader): Promise<TrackPage> {
+    const seq = requestSeq
+    const offset = nextOffset.value
+    const page = await load(offset)
+    return seq !== requestSeq || offset === nextOffset.value ? page : loadUnshiftedPage(load)
+  }
+
+  function remove(uri: string): number {
+    const kept = tracks.value.filter((track) => track.uri !== uri)
+    const removed = tracks.value.length - kept.length
+    if (removed === 0) return 0
+    tracks.value = kept
+    totalTracks.value = Math.max(0, totalTracks.value - removed)
+    nextOffset.value = Math.max(0, nextOffset.value - removed)
+    return removed
   }
 
   return {

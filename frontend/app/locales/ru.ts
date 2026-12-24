@@ -3,7 +3,6 @@ import type { MessageKey } from './en'
 export const ru: Record<MessageKey, string> = {
   'common.appName': 'SpotyGo',
   'common.unknownArtist': 'Неизвестный исполнитель',
-  'common.spotify': 'Spotify',
   'common.errorSpotify': 'Ошибка Spotify',
   'common.play': 'Воспроизвести',
   'common.playTrack': 'Воспроизвести трек',

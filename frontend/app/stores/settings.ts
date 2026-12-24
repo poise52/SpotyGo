@@ -11,7 +11,7 @@ function normalizePlatform(raw?: string): Platform | null {
   const val = raw?.toLowerCase() ?? ''
   if (val === 'darwin' || val.includes('mac')) return 'darwin'
   if (val === 'windows' || val.includes('win')) return 'windows'
-  if (val === 'linux') return 'linux'
+  if (val.includes('linux')) return 'linux'
   return null
 }
 

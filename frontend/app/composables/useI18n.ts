@@ -18,13 +18,8 @@ export function translate(
   params?: Record<string, string | number>,
 ): string {
   const dict = locale === 'ru' ? ru : en
-  let text: string = dict[key]
-  if (params) {
-    for (const [k, v] of Object.entries(params)) {
-      text = text.replaceAll(`{${k}}`, String(v))
-    }
-  }
-  return text
+  const text: string = dict[key]
+  return params ? text.replace(/\{(\w+)\}/g, (placeholder, name) => String(params[name] ?? placeholder)) : text
 }
 
 export function formatTrackCountForLocale(locale: Locale, n: number): string {

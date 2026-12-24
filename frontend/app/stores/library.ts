@@ -181,8 +181,8 @@ export const useLibraryStore = defineStore('library', () => {
       'toast.playlistTrackRemoveFailed',
     )
     if (!removed) return
-    saved.changeTrackCount(playlistUri, -1)
-    if (activePlaylist.value?.uri === playlistUri) pager.remove(trackUri)
+    const copies = activePlaylist.value?.uri === playlistUri ? pager.remove(trackUri) : 1
+    saved.changeTrackCount(playlistUri, -Math.max(1, copies))
     toast.success(t('toast.playlistTrackRemoved'))
   }
 
