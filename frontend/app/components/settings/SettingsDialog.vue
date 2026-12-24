@@ -124,6 +124,9 @@ const expiryBadge = computed<{
   if (info.status === SoloistStatus.SoloistFailed) {
     return { label: t('settings.soloistFailed'), tone: 'error' }
   }
+  if (info.status === SoloistStatus.SoloistNotLinked) {
+    return { label: t('settings.soloistNotLinked'), tone: 'warn' }
+  }
   if (info.expiresInDays < 0) {
     return { label: t('settings.soloistFound'), tone: 'ok' }
   }

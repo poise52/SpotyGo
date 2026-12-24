@@ -44,6 +44,7 @@ type Engine struct {
 	isActive          bool
 	queueRequests     int
 	queueRefreshTimer *time.Timer
+	linkTimer         *time.Timer
 }
 
 var _ domain.PlayerEngine = (*Engine)(nil)
@@ -139,6 +140,12 @@ func (e *Engine) Seek(ctx context.Context, positionMs int64) error {
 }
 
 func (e *Engine) Activate(ctx context.Context) error {
+	e.mu.RLock()
+	unlinked := e.status == domain.SoloistNotLinked
+	e.mu.RUnlock()
+	if unlinked {
+		return domain.ErrEngineNotLinked
+	}
 	return e.sendCommand(ctx, map[string]any{"command": "activate"})
 }
 

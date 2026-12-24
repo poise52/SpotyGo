@@ -6,6 +6,7 @@ import NowPlayingPanel from '~/components/layout/NowPlayingPanel.vue'
 import PlayerBar from '~/components/layout/PlayerBar.vue'
 import QueuePanel from '~/components/layout/QueuePanel.vue'
 import TopBar from '~/components/layout/TopBar.vue'
+import SoloistNotice from '~/components/layout/SoloistNotice.vue'
 import SearchCommand from '~/components/search/SearchCommand.vue'
 import SearchView from '~/components/search/SearchView.vue'
 import SettingsDialog from '~/components/settings/SettingsDialog.vue'
@@ -90,6 +91,8 @@ onUnmounted(() => {
           @open-search="searchOpen = true"
           @open-settings="settingsOpen = true"
         />
+
+        <SoloistNotice />
 
         <div class="flex-1 min-h-0 flex gap-2 px-2">
           <AppSidebar />

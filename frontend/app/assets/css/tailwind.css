@@ -189,6 +189,10 @@
   background-color: oklch(1 0 0 / 28%);
 }
 
+img[data-broken] {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

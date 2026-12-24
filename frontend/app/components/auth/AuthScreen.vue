@@ -2,7 +2,7 @@
 import { AlertTriangle, Check, CheckCircle2, Copy, Disc3, ExternalLink, Loader2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { toast } from 'vue-sonner'
-import { AppSettings, SoloistStatus } from '~/bindings/spotygo/internal/domain/models'
+import { AppSettings } from '~/bindings/spotygo/internal/domain/models'
 
 const SPOTIFY_DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
 
@@ -29,20 +29,7 @@ onUnmounted(() => {
 
 const canSubmit = computed(() => Boolean(clientId.value.trim()) && !authStore.loading)
 
-const soloistBadge = computed<{ label: string; hint?: string; tone: 'ok' | 'warn' | 'pending' }>(() => {
-  switch (settingsStore.soloistInfo.status) {
-    case SoloistStatus.SoloistReady:
-      return { label: t('auth.soloistReady'), tone: 'ok' }
-    case SoloistStatus.SoloistNotFound:
-      return { label: t('auth.soloistMissing'), hint: t('auth.soloistMissingHint'), tone: 'warn' }
-    case SoloistStatus.SoloistKeyMissing:
-      return { label: t('auth.soloistKeyMissing'), hint: t('auth.soloistKeyMissingHint'), tone: 'warn' }
-    case SoloistStatus.SoloistFailed:
-      return { label: t('auth.soloistFailed'), hint: t('auth.soloistFailedHint'), tone: 'warn' }
-    default:
-      return { label: t('auth.soloistStarting'), tone: 'pending' }
-  }
-})
+const soloistBadge = useSoloistStatus()
 
 function switchLanguage(next: 'en' | 'ru') {
   if (locale.value === next && settingsStore.settings.language === next) return

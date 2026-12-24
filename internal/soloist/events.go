@@ -72,6 +72,7 @@ func (e *Engine) onAuthState(ctx context.Context, msg wsAuthState) {
 	}
 	e.mu.Unlock()
 	e.notify(false)
+	e.trackLink(msg.LoggedIn)
 	if justLoggedIn {
 		e.requestSnapshot(ctx)
 	}

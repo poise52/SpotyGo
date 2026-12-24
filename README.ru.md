@@ -48,10 +48,7 @@ Soloist обеспечивает официальный DRM Spotify и Lossless-
 4. Поместите бинарник в стандартный каталог (или укажите путь в **Настройках** / переменной `SPOTYGO_SOLOIST_BIN`):
    - **macOS / Linux**: `~/.local/bin/soloist`, `/usr/local/bin/soloist`, рядом с `SpotyGo` или в `PATH`.
    - **Windows**: `%LOCALAPPDATA%\SpotyGo\soloist.exe`, `%USERPROFILE%\.local\bin\soloist.exe`, рядом с `SpotyGo.exe` или в `PATH`.
-5. Выполните однократную привязку через Spotify Connect:
-   ```bash
-   soloist --pair
-   ```
+5. Один раз привяжите Soloist к аккаунту: запустите **SpotyGo**, откройте Spotify на телефоне или компьютере в той же сети, нажмите **Устройства** и выберите **SpotyGo (имя компьютера)**.
 
 ### Шаг 3 — Вход в SpotyGo
 

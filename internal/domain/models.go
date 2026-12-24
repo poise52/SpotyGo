@@ -173,6 +173,7 @@ type SoloistStatus string
 const (
 	SoloistStarting   SoloistStatus = "starting"
 	SoloistReady      SoloistStatus = "ready"
+	SoloistNotLinked  SoloistStatus = "notLinked"
 	SoloistNotFound   SoloistStatus = "notFound"
 	SoloistKeyMissing SoloistStatus = "keyMissing"
 	SoloistFailed     SoloistStatus = "failed"
@@ -180,6 +181,7 @@ const (
 
 type SoloistInfo struct {
 	Status        SoloistStatus `json:"status"`
+	DeviceName    string        `json:"deviceName"`
 	Path          string        `json:"path"`
 	Version       string        `json:"version"`
 	ExpiresInDays int           `json:"expiresInDays"`

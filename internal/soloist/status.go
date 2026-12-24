@@ -5,9 +5,12 @@ import (
 	"errors"
 	"io"
 	"sync/atomic"
+	"time"
 
 	"spotygo/internal/domain"
 )
+
+const linkGracePeriod = 5 * time.Second
 
 var keySetupHint = []byte("setup-api-key")
 
@@ -23,10 +26,8 @@ func (m *keyMonitor) Write(p []byte) (int, error) {
 	return m.out.Write(p)
 }
 
-func launchStatus(err error) domain.SoloistStatus {
+func launchFailure(err error) domain.SoloistStatus {
 	switch {
-	case err == nil:
-		return domain.SoloistReady
 	case errors.Is(err, errBinaryNotFound):
 		return domain.SoloistNotFound
 	case errors.Is(err, errKeyMissing):
@@ -43,5 +44,33 @@ func (e *Engine) setStatus(status domain.SoloistStatus) {
 	e.mu.Unlock()
 	if changed {
 		e.bus.Emit(domain.EventSoloistChanged, status)
+	}
+}
+
+func (e *Engine) trackLink(linked bool) {
+	e.mu.Lock()
+	e.stopLinkTimerLocked()
+	if !linked {
+		e.linkTimer = time.AfterFunc(linkGracePeriod, e.reportUnlinked)
+	}
+	e.mu.Unlock()
+	if linked {
+		e.setStatus(domain.SoloistReady)
+	}
+}
+
+func (e *Engine) stopLinkTimerLocked() {
+	if e.linkTimer != nil {
+		e.linkTimer.Stop()
+		e.linkTimer = nil
+	}
+}
+
+func (e *Engine) reportUnlinked() {
+	e.mu.RLock()
+	unlinked := e.conn != nil && !e.loggedIn
+	e.mu.RUnlock()
+	if unlinked {
+		e.setStatus(domain.SoloistNotLinked)
 	}
 }

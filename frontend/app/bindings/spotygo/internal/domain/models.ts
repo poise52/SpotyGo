@@ -478,6 +478,7 @@ export class SearchResult {
 
 export class SoloistInfo {
     "status": SoloistStatus;
+    "deviceName": string;
     "path": string;
     "version": string;
     "expiresInDays": number;
@@ -487,6 +488,9 @@ export class SoloistInfo {
     constructor($$source: Partial<SoloistInfo> = {}) {
         if (!("status" in $$source)) {
             this["status"] = SoloistStatus.$zero;
+        }
+        if (!("deviceName" in $$source)) {
+            this["deviceName"] = "";
         }
         if (!("path" in $$source)) {
             this["path"] = "";
@@ -508,10 +512,10 @@ export class SoloistInfo {
      * Creates a new SoloistInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SoloistInfo {
-        const $$createField4_0 = $$createType12;
+        const $$createField5_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("audioDevices" in $$parsedSource) {
-            $$parsedSource["audioDevices"] = $$createField4_0($$parsedSource["audioDevices"]);
+            $$parsedSource["audioDevices"] = $$createField5_0($$parsedSource["audioDevices"]);
         }
         return new SoloistInfo($$parsedSource as Partial<SoloistInfo>);
     }
@@ -525,6 +529,7 @@ export enum SoloistStatus {
 
     SoloistStarting = "starting",
     SoloistReady = "ready",
+    SoloistNotLinked = "notLinked",
     SoloistNotFound = "notFound",
     SoloistKeyMissing = "keyMissing",
     SoloistFailed = "failed",

@@ -48,10 +48,7 @@ Soloist unlocks official Spotify DRM and Lossless playback across all Premium ac
 4. Place the binary in one of the auto-detected locations (or configure a custom path in **Settings** / `SPOTYGO_SOLOIST_BIN`):
    - **macOS / Linux**: `~/.local/bin/soloist`, `/usr/local/bin/soloist`, next to the `SpotyGo` executable, or anywhere in `PATH`.
    - **Windows**: `%LOCALAPPDATA%\SpotyGo\soloist.exe`, `%USERPROFILE%\.local\bin\soloist.exe`, next to `SpotyGo.exe`, or anywhere in `PATH`.
-5. Pair Soloist once via Spotify Connect:
-   ```bash
-   soloist --pair
-   ```
+5. Link Soloist to your account once: start **SpotyGo**, open the Spotify app on a phone or computer in the same network, open **Devices** and choose **SpotyGo (computer name)**.
 
 ### Step 3 — Sign in to SpotyGo
 

@@ -85,7 +85,7 @@ func Run(embeddedAssets fs.FS) error {
 	libraryClient := api.NewClient(logger, authClient, libraryStore)
 	libraryClient.SetImageSize(initialSettings.ImageSize)
 
-	soloistEngine := soloist.NewEngine(logger, bus, volumeStore, AppName)
+	soloistEngine := soloist.NewEngine(logger, bus, volumeStore, deviceName())
 	soloistEngine.Configure(initialSettings)
 	player := playback.NewPlayer(logger, soloistEngine, libraryClient, bus, sessionStore)
 	authClient.Observe(func(status domain.AuthStatus) {

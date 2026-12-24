@@ -26,6 +26,7 @@ var (
 	ErrInvalidURI       = errors.New("invalid spotify uri")
 	ErrAuthCancelled    = errors.New("authentication cancelled")
 	ErrEngineOffline    = errors.New("soloist audio engine is not connected")
+	ErrEngineNotLinked  = errors.New("soloist is not linked to a spotify account")
 	ErrDeviceNotFound   = errors.New("spotify connect device is unavailable")
 	ErrJamActive        = errors.New("playback source cannot be changed while a jam is active")
 )

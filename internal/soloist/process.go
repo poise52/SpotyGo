@@ -164,7 +164,9 @@ func (e *Engine) outputDevice(ctx context.Context, saved string) string {
 
 func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	proc, err := e.startProcess(dialCtx, runCtx)
-	e.setStatus(launchStatus(err))
+	if err != nil {
+		e.setStatus(launchFailure(err))
+	}
 	return proc, err
 }
 
@@ -239,6 +241,7 @@ func (e *Engine) detach() {
 		e.queueRefreshTimer.Stop()
 		e.queueRefreshTimer = nil
 	}
+	e.stopLinkTimerLocked()
 	e.conn = nil
 	e.loggedIn = false
 	e.isActive = false

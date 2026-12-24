@@ -34,6 +34,7 @@ func (e *Engine) Info() domain.SoloistInfo {
 	if err != nil {
 		return domain.SoloistInfo{
 			Status:        domain.SoloistNotFound,
+			DeviceName:    e.deviceName,
 			ExpiresInDays: -1,
 			AudioDevices:  devices,
 		}
@@ -55,6 +56,7 @@ func (e *Engine) Info() domain.SoloistInfo {
 
 	return domain.SoloistInfo{
 		Status:        status,
+		DeviceName:    e.deviceName,
 		Path:          binPath,
 		Version:       version,
 		ExpiresInDays: expiresInDays,

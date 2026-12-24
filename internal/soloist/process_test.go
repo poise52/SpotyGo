@@ -17,9 +17,11 @@ import (
 	"spotygo/internal/domain"
 
 	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 )
 
 const (
+	fakeUnlinked      = "unlinked"
 	fakeSoloistEnv    = "SPOTYGO_FAKE_SOLOIST"
 	fakeWithoutKey    = "no-key"
 	fakeKeyMissingMsg = "Error: API key setup is incomplete. Run soloist setup-api-key with the same --data-dir, or supply --api-key."
@@ -42,6 +44,10 @@ func runFakeSoloist() {
 	err := http.ListenAndServe(addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
+			return
+		}
+		linked := os.Getenv(fakeSoloistEnv) != fakeUnlinked
+		if err := wsjson.Write(r.Context(), conn, map[string]any{"type": "auth_state", "logged_in": linked}); err != nil {
 			return
 		}
 		for {
@@ -76,6 +82,7 @@ func TestEngineReportsLaunchStatus(t *testing.T) {
 		want    domain.SoloistStatus
 	}{
 		{name: "ready", fake: "1", binary: binary, want: domain.SoloistReady},
+		{name: "account is not linked", fake: fakeUnlinked, binary: binary, want: domain.SoloistNotLinked},
 		{name: "api key is not set up", fake: fakeWithoutKey, binary: binary, wantErr: errKeyMissing, want: domain.SoloistKeyMissing},
 		{name: "binary is absent", binary: filepath.Join(t.TempDir(), "soloist"), wantErr: errBinaryNotFound, want: domain.SoloistNotFound},
 	}
@@ -101,8 +108,14 @@ func TestEngineReportsLaunchStatus(t *testing.T) {
 				if got != tt.want {
 					t.Fatalf("status = %q, want %q", got, tt.want)
 				}
-			default:
+			case <-time.After(2 * linkGracePeriod):
 				t.Fatal("status change was not announced")
+			}
+			if tt.want != domain.SoloistNotLinked {
+				return
+			}
+			if err := eng.Activate(context.Background()); !errors.Is(err, domain.ErrEngineNotLinked) {
+				t.Fatalf("Activate() error = %v, want %v", err, domain.ErrEngineNotLinked)
 			}
 		})
 	}
