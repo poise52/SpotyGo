@@ -27,6 +27,7 @@ const (
 	spotifyAuthorizeURL = "https://accounts.spotify.com/authorize"
 	spotifyTokenURL     = "https://accounts.spotify.com/api/token"
 	spotifyMeURL        = "https://api.spotify.com/v1/me"
+	loginTimeout        = 10 * time.Minute
 	spotifyScopes       = "user-read-private user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-playback-state user-modify-playback-state user-read-currently-playing user-follow-read user-read-recently-played user-top-read"
 )
 
@@ -37,12 +38,14 @@ type AuthClient struct {
 	httpClient *http.Client
 	tokenURL   string
 	profileURL string
+	retryDelay time.Duration
 
 	mu              sync.Mutex
 	refreshMu       sync.Mutex
 	token           storage.OAuthToken
 	session         uint64
 	unsaved         bool
+	stopRetry       context.CancelFunc
 	observer        func(domain.AuthStatus)
 	openURL         func(string) error
 	defaultClientID string
@@ -57,18 +60,6 @@ type tokenResponse struct {
 	ExpiresIn        int64  `json:"expires_in"`
 	Error            string `json:"error"`
 	ErrorDescription string `json:"error_description"`
-}
-
-type meResponse struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name"`
-}
-
-func (m meResponse) name() string {
-	if name := strings.TrimSpace(m.DisplayName); name != "" {
-		return name
-	}
-	return m.ID
 }
 
 type pkceCallback struct {
@@ -86,6 +77,7 @@ func NewAuthClient(log *slog.Logger, store tokenStore, bus domain.EventBus) *Aut
 		bus:          bus,
 		httpClient:   newHTTPClient(),
 		redirectPort: 8888,
+		retryDelay:   profileRetryDelay,
 	}
 }
 
@@ -195,7 +187,7 @@ func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.Aut
 		return domain.AuthStatus{}, fmt.Errorf("open browser for authorization: %w", err)
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	waitCtx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 
 	var cb pkceCallback
@@ -223,19 +215,23 @@ func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.Aut
 		return domain.AuthStatus{}, err
 	}
 
-	profile, err := a.fetchMe(waitCtx, tok.AccessToken)
-	if err != nil {
-		return domain.AuthStatus{}, fmt.Errorf("fetch spotify profile: %w", err)
-	}
-
-	return a.openSession(storage.OAuthToken{
+	token := storage.OAuthToken{
 		ClientID:     cid,
 		AccessToken:  tok.AccessToken,
 		RefreshToken: tok.RefreshToken,
 		ExpiresAt:    time.Now().Unix() + tok.ExpiresIn,
-		UserID:       profile.ID,
-		DisplayName:  profile.name(),
-	}), nil
+	}
+	profile, err := a.fetchMe(waitCtx, tok.AccessToken)
+	if err == nil {
+		token.UserID, token.DisplayName = profile.ID, profile.name()
+		return a.openSession(token), nil
+	}
+	if waitCtx.Err() != nil || !isTemporary(err) {
+		return domain.AuthStatus{}, fmt.Errorf("fetch spotify profile: %w", err)
+	}
+	status := a.openSession(token)
+	a.retryProfile(err)
+	return status, nil
 }
 
 func (a *AuthClient) exchangeToken(ctx context.Context, form url.Values) (*tokenResponse, error) {
@@ -279,34 +275,6 @@ func (a *AuthClient) exchangeToken(ctx context.Context, form url.Values) (*token
 		parsed.ExpiresIn = 3600
 	}
 	return &parsed, nil
-}
-
-func (a *AuthClient) fetchMe(ctx context.Context, token string) (*meResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.profileURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := a.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, domain.ErrNotAuthenticated
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("profile request failed (%d)", resp.StatusCode)
-	}
-
-	var profile meResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&profile); err != nil {
-		return nil, err
-	}
-	return &profile, nil
 }
 
 func randomURLToken(numBytes int) (string, error) {

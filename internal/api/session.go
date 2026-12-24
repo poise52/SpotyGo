@@ -48,33 +48,14 @@ func (a *AuthClient) RestoreSession(ctx context.Context) (domain.AuthStatus, err
 		return a.AuthStatus(), nil
 	}
 
-	a.mu.Lock()
-	if a.session != session {
-		a.mu.Unlock()
-		return a.AuthStatus(), nil
-	}
 	if err == nil {
-		a.token.UserID = profile.ID
-		a.token.DisplayName = profile.name()
-		a.persistLocked()
+		if !a.applyProfile(session, profile) {
+			return a.AuthStatus(), nil
+		}
+		return a.announce(), nil
 	}
-	a.mu.Unlock()
+	a.retryProfile(err)
 	return a.announce(), err
-}
-
-func (a *AuthClient) fetchCurrentProfile(ctx context.Context) (*meResponse, error) {
-	token, err := a.AccessToken(ctx)
-	if err != nil {
-		return nil, err
-	}
-	profile, err := a.fetchMe(ctx, token)
-	if !errors.Is(err, domain.ErrNotAuthenticated) {
-		return profile, err
-	}
-	if token, err = a.RefreshAccessToken(ctx, token); err != nil {
-		return nil, err
-	}
-	return a.fetchMe(ctx, token)
 }
 
 func (a *AuthClient) Logout(context.Context) error {
@@ -156,6 +137,7 @@ func (a *AuthClient) RefreshAccessToken(ctx context.Context, rejected string) (s
 
 func (a *AuthClient) openSession(token storage.OAuthToken) domain.AuthStatus {
 	a.mu.Lock()
+	a.stopRetryLocked()
 	a.session++
 	a.token = token
 	a.persistLocked()
@@ -177,6 +159,7 @@ func (a *AuthClient) expireSession(session uint64) {
 }
 
 func (a *AuthClient) closeSessionLocked() error {
+	a.stopRetryLocked()
 	a.session++
 	a.token = storage.OAuthToken{}
 	a.unsaved = false

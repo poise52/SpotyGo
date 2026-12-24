@@ -9,6 +9,7 @@ export const useAuthStore = defineStore('auth', () => {
   const checked = ref(false)
   const loading = ref(false)
   let signingOut = false
+  let loginRequest: ReturnType<typeof AuthService.LoginPKCE> | null = null
 
   const isAuthenticated = computed(() => status.value.authenticated)
   const displayName = computed(() => {
@@ -49,9 +50,11 @@ export const useAuthStore = defineStore('auth', () => {
       toast.error(t('toast.clientIdRequired'))
       return
     }
+    const request = AuthService.LoginPKCE(trimmed)
+    loginRequest = request
     loading.value = true
     try {
-      const next = await AuthService.LoginPKCE(trimmed)
+      const next = await request
       setStatus(next)
       if (next.authenticated) {
         const settingsStore = useSettingsStore()
@@ -63,10 +66,20 @@ export const useAuthStore = defineStore('auth', () => {
         }
       }
     } catch (err) {
-      toast.error(t('toast.authError', { err: String(err) }))
+      if (loginRequest === request) toast.error(t('toast.authError', { err: String(err) }))
     } finally {
-      loading.value = false
+      if (loginRequest === request) {
+        loginRequest = null
+        loading.value = false
+      }
     }
+  }
+
+  function cancelLogin() {
+    const request = loginRequest
+    loginRequest = null
+    loading.value = false
+    void request?.cancel()
   }
 
   async function openExternal(url: string) {
@@ -99,6 +112,7 @@ export const useAuthStore = defineStore('auth', () => {
     init,
     setStatus,
     loginPKCE,
+    cancelLogin,
     openExternal,
     logout,
   }

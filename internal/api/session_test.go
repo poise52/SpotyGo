@@ -6,9 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -168,6 +171,80 @@ func TestRestoreSessionRefreshesRejectedToken(t *testing.T) {
 	if err != nil || !status.Authenticated || status.DisplayName != "Me" || store.token.AccessToken != "new" {
 		t.Fatalf("unexpected restore: status=%+v err=%v stored=%+v", status, err, store.token)
 	}
+}
+
+func TestLoginSurvivesRefusedProfile(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		wantSignIn bool
+	}{
+		{name: "quota is used up", status: http.StatusTooManyRequests, wantSignIn: true},
+		{name: "spotify is down", status: http.StatusBadGateway, wantSignIn: true},
+		{name: "account is not allowed", status: http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var allowed atomic.Bool
+			store := &memoryStore{}
+			client := newSessionClient(t, store, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/token":
+					respondToken(w)
+				case allowed.Load():
+					_, _ = io.WriteString(w, `{"id":"me","display_name":"Me"}`)
+				default:
+					w.WriteHeader(tt.status)
+				}
+			})
+			client.retryDelay = 10 * time.Millisecond
+			client.Configure("cid", freePort(t))
+			client.SetURLOpener(approveLogin)
+			t.Cleanup(func() { _ = client.Logout(context.Background()) })
+
+			status, err := client.LoginPKCE(context.Background(), "")
+			if (err == nil) != tt.wantSignIn || status.Authenticated != tt.wantSignIn {
+				t.Fatalf("LoginPKCE() = %+v, %v; want signed in = %v", status, err, tt.wantSignIn)
+			}
+			if !tt.wantSignIn {
+				return
+			}
+
+			allowed.Store(true)
+			deadline := time.Now().Add(10 * time.Second)
+			for client.AuthStatus().DisplayName != "Me" {
+				if time.Now().After(deadline) {
+					t.Fatal("profile was not loaded after the refusal ended")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func approveLogin(authURL string) error {
+	parsed, err := url.Parse(authURL)
+	if err != nil {
+		return err
+	}
+	query := parsed.Query()
+	callback := query.Get("redirect_uri") + "?" + url.Values{"code": {"code"}, "state": {query.Get("state")}}.Encode()
+	go func() {
+		if resp, err := http.Get(callback); err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	return nil
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().(*net.TCPAddr).Port
 }
 
 func TestDoJSONRefreshesTokenOnceAfter401(t *testing.T) {
