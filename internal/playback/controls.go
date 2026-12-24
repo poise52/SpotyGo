@@ -64,8 +64,7 @@ func (p *Player) playNative(ctx context.Context, start func() error) error {
 	if err := p.restoreEngineModes(ctx); err != nil {
 		return err
 	}
-	p.forgetHandoff()
-	if err := start(); err != nil {
+	if err := p.launchTrack(ctx, start); err != nil {
 		return err
 	}
 	p.mu.Lock()
@@ -73,12 +72,6 @@ func (p *Player) playNative(ctx context.Context, start func() error) error {
 	p.dropSourceLocked()
 	p.publishLocked()
 	return nil
-}
-
-func (p *Player) forgetHandoff() {
-	p.mu.Lock()
-	p.handoff = nil
-	p.mu.Unlock()
 }
 
 func (p *Player) restoreEngineModes(ctx context.Context) error {
@@ -133,8 +126,7 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 			return err
 		}
 	}
-	p.forgetHandoff()
-	if err := p.engine.Play(ctx, current, ""); err != nil {
+	if err := p.launchTrack(ctx, func() error { return p.engine.Play(ctx, current, "") }); err != nil {
 		return err
 	}
 	if jam {
@@ -263,8 +255,7 @@ func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
 
 	err := p.activate(ctx)
 	if err == nil {
-		p.forgetHandoff()
-		err = p.engine.Play(ctx, track.URI, "")
+		err = p.launchTrack(ctx, func() error { return p.engine.Play(ctx, track.URI, "") })
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -289,10 +280,8 @@ func (p *Player) playListCurrent(ctx context.Context) error {
 	uri := p.list.current().URI
 	p.sourceStarted = time.Now()
 	p.outsideList = false
-	p.handoff = nil
-	p.publishLocked()
 	p.mu.Unlock()
-	return p.engine.Play(ctx, uri, "")
+	return p.launchTrack(ctx, func() error { return p.engine.Play(ctx, uri, "") })
 }
 
 func (p *Player) Toggle(ctx context.Context) error {
@@ -327,6 +316,7 @@ func (p *Player) Stop(ctx context.Context) error {
 	p.queue = nil
 	p.history = nil
 	p.handoff = nil
+	p.endLaunchLocked()
 	p.interrupted = nil
 	p.deviceID = ""
 	p.remoteID = ""

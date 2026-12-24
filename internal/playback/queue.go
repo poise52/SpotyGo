@@ -80,7 +80,7 @@ func (p *Player) armHandoffLocked() {
 }
 
 func (p *Player) canHandOffLocked() bool {
-	if !p.active || p.handoff != nil || p.raw.IsJam || p.raw.DurationMs <= 0 ||
+	if !p.active || p.handoff != nil || p.launch != nil || p.raw.IsJam || p.raw.DurationMs <= 0 ||
 		p.raw.Status != domain.StatusPlaying || p.raw.Repeat == domain.RepeatTrack {
 		return false
 	}

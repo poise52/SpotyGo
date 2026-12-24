@@ -130,7 +130,7 @@ func (p *Player) stationExhaustedLocked() bool {
 }
 
 func (p *Player) canContinueStationLocked() bool {
-	return p.active && p.stationExhaustedLocked() && p.raw.DurationMs > 0 &&
+	return p.active && p.launch == nil && p.stationExhaustedLocked() && p.raw.DurationMs > 0 &&
 		p.raw.Status == domain.StatusPlaying && p.raw.Repeat != domain.RepeatTrack
 }
 

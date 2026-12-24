@@ -76,6 +76,7 @@ type Player struct {
 	outsideList   bool
 	handoff       *handoff
 	handoffTimer  *time.Timer
+	launch        *launch
 	deviceID      string
 	remoteID      string
 	interrupted   *interruption
@@ -119,6 +120,7 @@ func (p *Player) Close() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.dropSourceLocked()
+		p.endLaunchLocked()
 		if p.handoffTimer != nil {
 			p.handoffTimer.Stop()
 		}
@@ -133,6 +135,10 @@ func (p *Player) State() domain.PlayerState {
 
 func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	p.mu.Lock()
+	if p.discardsLocked(update) {
+		p.mu.Unlock()
+		return
+	}
 	previous := p.raw
 	p.raw = update.State
 	if update.Active && !p.active {
@@ -148,6 +154,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	}
 	if update.TrackStarted {
 		p.trackStartedLocked(previous.Track)
+		p.endLaunchLocked()
 	}
 	if (p.list != nil || p.station != nil) && previous.ContextURI != p.raw.ContextURI &&
 		isPlayableContext(p.raw.ContextURI) && time.Since(p.sourceStarted) > contextGrace {
@@ -185,7 +192,7 @@ func (p *Player) trackStartedLocked(previous *domain.Track) {
 		p.history = slices.Insert(p.history, 0, *previous)
 		p.history = p.history[:min(len(p.history), historyLimit)]
 	}
-	if p.handoff == nil {
+	if p.handoff == nil || p.launch != nil {
 		return
 	}
 	p.outsideList = !p.handoff.fromList

@@ -15,14 +15,15 @@ import (
 )
 
 type fakeEngine struct {
-	mu       sync.Mutex
-	state    domain.PlayerState
-	active   bool
-	calls    []string
-	queueErr error
-	liveJam  bool
-	offline  bool
-	observer func(domain.EngineUpdate)
+	mu        sync.Mutex
+	state     domain.PlayerState
+	active    bool
+	calls     []string
+	queueErr  error
+	liveJam   bool
+	offline   bool
+	holdStart bool
+	observer  func(domain.EngineUpdate)
 }
 
 func (f *fakeEngine) update(started bool, change func()) {
@@ -64,7 +65,18 @@ func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 		f.update(false, func() { f.state.IsJam = false; f.state.ContextURI = uri })
 	}
 	if strings.HasPrefix(uri, trackURIPrefix) {
-		f.update(false, func() { f.state.ContextURI = uri; f.state.Queue = nil })
+		f.mu.Lock()
+		held := f.holdStart
+		f.mu.Unlock()
+		if held {
+			return nil
+		}
+		f.update(false, func() {
+			f.state.ContextURI = uri
+			f.state.Queue = slices.DeleteFunc(slices.Clone(f.state.Queue), func(track domain.Track) bool {
+				return track.QueueSource != domain.QueueSourceUser
+			})
+		})
 		f.start(uri)
 	}
 	return nil
@@ -118,8 +130,13 @@ func (f *fakeEngine) SetRepeat(_ context.Context, mode domain.RepeatMode) error 
 	return nil
 }
 
+func (f *fakeEngine) State() domain.PlayerState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.state
+}
+
 func (f *fakeEngine) Observe(observer func(domain.EngineUpdate)) { f.observer = observer }
-func (f *fakeEngine) State() domain.PlayerState                  { return f.state }
 func (f *fakeEngine) Resume(context.Context) error               { f.record("resume"); return nil }
 func (f *fakeEngine) Pause(context.Context) error                { f.record("pause"); return nil }
 func (f *fakeEngine) TogglePlay(context.Context) error           { f.record("toggle"); return nil }
@@ -223,9 +240,11 @@ func playAlbum(engine *fakeEngine) {
 	engine.start("spotify:track:c0")
 }
 
-func nearEnd(engine *fakeEngine) {
+func nearEnd(engine *fakeEngine) { moveTo(engine, 195_000) }
+
+func moveTo(engine *fakeEngine, positionMs int64) {
 	engine.update(false, func() {
-		engine.state.PositionMs = 195_000
+		engine.state.PositionMs = positionMs
 		engine.state.UpdatedAtMs = time.Now().UnixMilli()
 	})
 }
