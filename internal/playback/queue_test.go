@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestQueueStaysLocalUntilTrackEnds(t *testing.T) {
@@ -48,6 +49,21 @@ func TestQueueStaysLocalUntilTrackEnds(t *testing.T) {
 	if player.State().ContextURI != "spotify:album:a" {
 		t.Fatalf("context is lost: %s", player.State().ContextURI)
 	}
+}
+
+func TestNextTrackIsHandedOverInTimeToDownload(t *testing.T) {
+	player, engine, _ := newTestPlayer(t, true)
+	must(t, player.PlayTracks(context.Background(), makeTracks(3), "", "spotify:artist:a"))
+	engine.took()
+
+	moveTo(engine, 175_000)
+	time.Sleep(50 * time.Millisecond)
+	if calls := engine.took(); len(calls) != 0 {
+		t.Fatalf("handed over too early: %v", calls)
+	}
+
+	moveTo(engine, 181_000)
+	eventually(t, "handoff", func() bool { return slices.Contains(engine.took(), "queue spotify:track:t1") })
 }
 
 func TestFailedHandoffReturnsTrackToQueue(t *testing.T) {

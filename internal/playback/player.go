@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	handoffLead       = 10 * time.Second
+	handoffLead       = 20 * time.Second
 	handoffTimeout    = 1500 * time.Millisecond
 	activationTimeout = 3 * time.Second
 	commandTimeout    = 2 * time.Second
