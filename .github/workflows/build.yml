@@ -76,6 +76,13 @@ jobs:
         shell: bash
         run: go vet -tags "${{ matrix.tags }}" ./...
 
+      - name: Generate Windows resources
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p bin
+          wails3 task windows:resources ARCH=amd64
+
       - name: Build zero-CGO binary
         shell: bash
         env:

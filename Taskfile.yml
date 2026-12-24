@@ -45,6 +45,14 @@ tasks:
     cmds:
       - wails3 dev -config ./build/config.yml -port 3000
 
+  windows:resources:
+    desc: Иконка, манифест и сведения о версии для Windows (ARCH=amd64|arm64)
+    vars:
+      ARCH: '{{.ARCH | default "amd64"}}'
+    cmds:
+      - wails3 generate icons -input build/appicon.png -windowsfilename {{.BIN_DIR}}/icon.ico -macfilename {{.BIN_DIR}}/icon.icns
+      - wails3 generate syso -arch {{.ARCH}} -icon {{.BIN_DIR}}/icon.ico -manifest build/windows/app.manifest -info build/windows/info.json -out resources_windows_{{.ARCH}}.syso
+
   build:
     desc: Production-сборка (биндинги -> Nuxt static -> Go binary zero-CGO)
     env:
@@ -53,6 +61,8 @@ tasks:
       - task: bindings:generate
       - task: frontend:build
       - mkdir -p {{.BIN_DIR}}
+      - task: windows:resources
+        platforms: [windows]
       - go build -trimpath -ldflags="-s -w" -tags {{if eq OS "windows"}}production{{else}}production,purego{{end}} -o {{.BIN_DIR}}/{{.APP_NAME}}{{if eq OS "windows"}}.exe{{end}} .
 
   run:

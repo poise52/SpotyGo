@@ -60,6 +60,17 @@ func (s *windowSwitcher) ShowMain() {
 	s.replace(mainWindowOptions())
 }
 
+func (s *windowSwitcher) Focus() {
+	s.mu.Lock()
+	window := s.active
+	s.mu.Unlock()
+	if s.closed.Load() || window == nil {
+		return
+	}
+	window.UnMinimise()
+	window.Focus()
+}
+
 func (s *windowSwitcher) TakeView() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,6 +143,7 @@ func (s *windowSwitcher) miniWindowOptions() application.WebviewWindowOptions {
 			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
 				application.MacWindowCollectionBehaviorFullScreenAuxiliary,
 		},
+		Windows: application.WindowsWindow{Theme: application.Dark},
 	}
 	if screen, err := s.active.GetScreen(); err == nil && screen != nil {
 		area := screen.WorkArea
@@ -156,5 +168,6 @@ func mainWindowOptions() application.WebviewWindowOptions {
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 38,
 		},
+		Windows: application.WindowsWindow{Theme: application.Dark},
 	}
 }

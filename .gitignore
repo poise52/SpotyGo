@@ -2,6 +2,7 @@
 bin/
 .wails/
 *.exe
+*.syso
 *.app
 *.dmg
 *.test

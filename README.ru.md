@@ -78,6 +78,8 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags production,purego -o bin
 ### Кросс-компиляция Windows с macOS (Zero-CGO)
 
 ```bash
+mkdir -p bin
+wails3 task windows:resources ARCH=amd64
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -tags production -o bin/SpotyGo.exe .
 ```
 

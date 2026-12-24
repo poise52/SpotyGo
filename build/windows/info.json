@@ -1,0 +1,16 @@
+{
+  "fixed": {
+    "file_version": "0.1.3",
+    "product_version": "0.1.3"
+  },
+  "info": {
+    "0409": {
+      "FileVersion": "0.1.3",
+      "ProductVersion": "0.1.3",
+      "CompanyName": "SpotyGo",
+      "FileDescription": "SpotyGo",
+      "ProductName": "SpotyGo",
+      "OriginalFilename": "SpotyGo.exe"
+    }
+  }
+}

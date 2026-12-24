@@ -146,6 +146,7 @@ func Run(embeddedAssets fs.FS) error {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(distFS),
 		},
+		SingleInstance: singleInstance(windows.Focus),
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 		},
