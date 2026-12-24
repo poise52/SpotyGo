@@ -79,4 +79,5 @@ type LibraryProvider interface {
 	SetJamControl(ctx context.Context, allow bool) error
 	EndOrLeaveJam(ctx context.Context) error
 	Search(ctx context.Context, query string, limit int) (SearchResult, error)
+	SearchPlaylists(ctx context.Context, query string, limit int) ([]Playlist, error)
 }

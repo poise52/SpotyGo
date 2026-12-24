@@ -81,3 +81,7 @@ func (s *LibraryService) RemoveTrackFromPlaylist(ctx context.Context, playlistUR
 func (s *LibraryService) Search(ctx context.Context, query string, limit int) (domain.SearchResult, error) {
 	return s.provider.Search(ctx, query, limit)
 }
+
+func (s *LibraryService) SearchPlaylists(ctx context.Context, query string, limit int) ([]domain.Playlist, error) {
+	return s.provider.SearchPlaylists(ctx, query, limit)
+}

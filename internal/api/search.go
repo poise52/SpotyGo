@@ -2,12 +2,19 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"spotygo/internal/domain"
+)
+
+const (
+	searchPageSize    = 10
+	maxFoundPlaylists = 50
 )
 
 type searchAPIResp struct {
@@ -37,8 +44,8 @@ func (c *Client) Search(ctx context.Context, query string, limit int) (domain.Se
 		return empty, nil
 	}
 
-	if limit <= 0 || limit > 10 {
-		limit = 10
+	if limit <= 0 || limit > searchPageSize {
+		limit = searchPageSize
 	}
 
 	var resp searchAPIResp
@@ -63,18 +70,60 @@ func (c *Client) Search(ctx context.Context, query string, limit int) (domain.Se
 
 	artists := mapWebArtists(resp.Artists.Items, imgSize)
 
-	meID := c.auth.AuthStatus().Username
-	playlists := make([]domain.Playlist, 0, len(resp.Playlists.Items))
-	for _, p := range resp.Playlists.Items {
-		if p != nil {
-			playlists = append(playlists, mapWebPlaylist(*p, meID, imgSize))
-		}
-	}
-
 	return domain.SearchResult{
 		Tracks:    tracks,
 		Albums:    albums,
 		Artists:   artists,
-		Playlists: playlists,
+		Playlists: c.mapFoundPlaylists(resp.Playlists.Items),
 	}, nil
+}
+
+func (c *Client) SearchPlaylists(ctx context.Context, query string, limit int) ([]domain.Playlist, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []domain.Playlist{}, nil
+	}
+	if limit <= 0 || limit > maxFoundPlaylists {
+		limit = maxFoundPlaylists
+	}
+
+	pages := make([][]domain.Playlist, (limit+searchPageSize-1)/searchPageSize)
+	failures := make([]error, len(pages))
+	var wg sync.WaitGroup
+	for page := range pages {
+		wg.Go(func() {
+			var resp searchAPIResp
+			endpoint := fmt.Sprintf("/search?q=%s&type=playlist&limit=%d&offset=%d", url.QueryEscape(query), searchPageSize, page*searchPageSize)
+			failures[page] = c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp)
+			pages[page] = c.mapFoundPlaylists(resp.Playlists.Items)
+		})
+	}
+	wg.Wait()
+
+	found := make([]domain.Playlist, 0, limit)
+	seen := make(map[string]struct{}, limit)
+	for _, page := range pages {
+		for _, playlist := range page {
+			if _, exists := seen[playlist.URI]; exists || len(found) == limit {
+				continue
+			}
+			seen[playlist.URI] = struct{}{}
+			found = append(found, playlist)
+		}
+	}
+	if len(found) == 0 {
+		return found, errors.Join(failures...)
+	}
+	return found, nil
+}
+
+func (c *Client) mapFoundPlaylists(items []*spPlaylist) []domain.Playlist {
+	userID, imageSize := c.auth.AuthStatus().Username, c.currentImageSize()
+	playlists := make([]domain.Playlist, 0, len(items))
+	for _, item := range items {
+		if item != nil {
+			playlists = append(playlists, mapWebPlaylist(*item, userID, imageSize))
+		}
+	}
+	return playlists
 }

@@ -101,6 +101,12 @@ export function Search(query: string, limit: number): $CancellablePromise<domain
     });
 }
 
+export function SearchPlaylists(query: string, limit: number): $CancellablePromise<domain$0.Playlist[]> {
+    return $Call.ByID(4110768867, query, limit).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function SetLiked(uri: string, liked: boolean): $CancellablePromise<void> {
     return $Call.ByID(3029537253, uri, liked);
 }
