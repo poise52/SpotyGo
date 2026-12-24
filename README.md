@@ -77,7 +77,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags production,purego -o bin
 ### Cross-compile Windows from macOS (Zero-CGO)
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -tags production -o bin/SpotyGo.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -tags production -o bin/SpotyGo.exe .
 ```
 
 ### Linux (Ubuntu / Arch — runtime WebKitGTK 6.0 / GTK4 only)
@@ -147,6 +147,6 @@ All files are written atomically with `0600` permissions:
 
 - **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`)
 - **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`)
+- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), log `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`
 
 Changing only the UI language or image quality applies live without restarting Soloist.

@@ -41,7 +41,7 @@ func (e *Engine) Info() domain.SoloistInfo {
 	versionCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	out, err := exec.CommandContext(versionCtx, binPath, "--version").CombinedOutput()
+	out, err := newCommand(versionCtx, binPath, "--version").CombinedOutput()
 	version := strings.TrimSpace(string(out))
 	expiresInDays := -1
 	if err == nil {

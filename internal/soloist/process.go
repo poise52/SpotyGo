@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"runtime"
 	"time"
 
@@ -176,7 +175,7 @@ func (e *Engine) launch(dialCtx, runCtx context.Context) (*process, error) {
 	wsAddr := fmt.Sprintf("127.0.0.1:%d", port)
 
 	procCtx, cancel := context.WithCancel(runCtx)
-	cmd := exec.CommandContext(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, e.volume.recall(), settings)...)
+	cmd := newCommand(procCtx, binPath, buildSoloistArgs(e.deviceName, wsAddr, e.volume.recall(), settings)...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.WaitDelay = shutdownGrace

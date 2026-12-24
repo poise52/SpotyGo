@@ -37,9 +37,14 @@ func Run(embeddedAssets fs.FS) error {
 		return fmt.Errorf("prepare frontend assets: %w", err)
 	}
 
+	outputErr := redirectOutput(AppName)
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
+
+	if outputErr != nil {
+		logger.Warn("redirect output to log file failed", "error", outputErr)
+	}
 
 	settingsStore, err := storage.NewSettingsStore(AppName)
 	if err != nil {

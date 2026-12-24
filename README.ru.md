@@ -77,7 +77,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -tags production,purego -o bin
 ### Кросс-компиляция Windows с macOS (Zero-CGO)
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -tags production -o bin/SpotyGo.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -tags production -o bin/SpotyGo.exe .
 ```
 
 ### Linux (Ubuntu / Arch — в рантайме нужен только WebKitGTK 6.0 / GTK4)
@@ -147,6 +147,6 @@ SpotyGo/
 
 - **macOS**: `~/Library/Application Support/SpotyGo/` (`settings.json`, `oauth_token.json`)
 - **Linux**: `~/.config/SpotyGo/` (`settings.json`, `oauth_token.json`)
-- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`)
+- **Windows**: `%APPDATA%\SpotyGo\` (`settings.json`, `oauth_token.json`), лог `%LOCALAPPDATA%\SpotyGo\SpotyGo.log`
 
 Смена языка интерфейса или качества обложек применяется мгновенно без перезапуска Soloist.

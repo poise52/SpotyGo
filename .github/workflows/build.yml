@@ -34,6 +34,7 @@ jobs:
             artifact: SpotyGo-windows-amd64
             binary: bin/SpotyGo.exe
             tags: production
+            ldflags: " -H windowsgui"
 
     steps:
       - name: Checkout repository
@@ -81,7 +82,7 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           mkdir -p bin
-          go build -trimpath -ldflags="-s -w" -tags "${{ matrix.tags }}" -o "${{ matrix.binary }}" .
+          go build -trimpath -ldflags="-s -w${{ matrix.ldflags }}" -tags "${{ matrix.tags }}" -o "${{ matrix.binary }}" .
 
       - name: Package macOS DMG
         if: runner.os == 'macOS'
