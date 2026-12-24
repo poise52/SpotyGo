@@ -298,3 +298,32 @@ func TestModesFollowSpotifyOnceTheListIsOver(t *testing.T) {
 		t.Fatalf("spotify permission was ignored: %+v", state)
 	}
 }
+
+func TestModesReachWhoeverPlays(t *testing.T) {
+	changes := map[string]func(*Player) error{
+		"volume":     func(p *Player) error { return p.SetVolume(t.Context(), 40) },
+		"shuffle":    func(p *Player) error { return p.SetShuffle(t.Context(), true) },
+		"repeat off": func(p *Player) error { return p.SetRepeat(t.Context(), domain.RepeatOff) },
+	}
+	for name, change := range changes {
+		for _, tc := range []struct {
+			place   string
+			active  bool
+			refusal error
+			local   bool
+		}{
+			{"here", true, nil, true},
+			{"on another device", false, nil, false},
+			{"nowhere", false, domain.ErrDeviceNotFound, true},
+		} {
+			t.Run(name+" "+tc.place, func(t *testing.T) {
+				player, engine, catalog := newTestPlayer(t, tc.active)
+				catalog.err = tc.refusal
+				must(t, change(player))
+				if local := slices.Contains(engine.took(), name); local != tc.local {
+					t.Fatalf("changed here: %t, want %t", local, tc.local)
+				}
+			})
+		}
+	}
+}
