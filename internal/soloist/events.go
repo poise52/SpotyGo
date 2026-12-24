@@ -22,7 +22,7 @@ func (e *Engine) handleMessage(ctx context.Context, raw []byte) {
 	case "playback_state":
 		decodeEvent(e, raw, func(msg wsPlaybackState) { e.onPlaybackState(ctx, msg) })
 	case "playback_changed":
-		decodeEvent(e, raw, e.onPlaybackChanged)
+		decodeEvent(e, raw, func(msg wsPlaybackChanged) { e.onPlaybackChanged(ctx, msg) })
 	case "track_changed":
 		decodeEvent(e, raw, func(msg wsTrackChanged) { e.onTrackChanged(ctx, msg) })
 	case "context_changed":
@@ -115,13 +115,14 @@ func (e *Engine) onPlaybackState(ctx context.Context, msg wsPlaybackState) {
 	}
 }
 
-func (e *Engine) onPlaybackChanged(msg wsPlaybackChanged) {
+func (e *Engine) onPlaybackChanged(ctx context.Context, msg wsPlaybackChanged) {
 	e.mutate(func(state *domain.PlayerState) {
 		now := time.Now().UnixMilli()
 		state.PositionMs = state.PositionAt(now)
 		state.UpdatedAtMs = now
 		state.Status = mapStatus(msg.Status)
 	})
+	e.scheduleRemoteStateCheck(ctx)
 }
 
 func (e *Engine) onTrackChanged(ctx context.Context, msg wsTrackChanged) {
@@ -136,6 +137,7 @@ func (e *Engine) onTrackChanged(ctx context.Context, msg wsTrackChanged) {
 	e.mu.Unlock()
 	e.notify(true)
 	e.scheduleQueueRefresh(ctx)
+	e.scheduleRemoteStateCheck(ctx)
 }
 
 func (e *Engine) applyItemLocked(item wsItem) bool {

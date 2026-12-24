@@ -447,6 +447,61 @@ func TestEnginePositionAcrossPauseAndTrackChange(t *testing.T) {
 	}
 }
 
+func TestEngineAsksWhereAnotherDeviceIsPlaying(t *testing.T) {
+	for name, event := range map[string]map[string]any{
+		"new track": {"type": "track_changed", "item": map[string]any{"uri": "spotify:track:b"}},
+		"resumed":   {"type": "playback_changed", "status": "playing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, bus, recvCh, push := newConnectedTestEngine(t)
+			push(map[string]any{"type": "device_changed", "is_active": false})
+			waitState(t, bus.states)
+
+			push(event)
+			for waitCmd(t, recvCh)["command"] != "get_state" {
+			}
+
+			push(map[string]any{
+				"type":     "playback_state",
+				"status":   "playing",
+				"item":     map[string]any{"uri": "spotify:track:b"},
+				"position": map[string]any{"position_ms": 44_000, "timestamp_ms": time.Now().UnixMilli()},
+			})
+			for waitState(t, bus.states).PositionMs != 44_000 {
+			}
+			select {
+			case cmd := <-recvCh:
+				if cmd["command"] == "get_state" {
+					t.Fatal("the answer must not cause another question")
+				}
+			case <-time.After(2 * stateCheckDelay):
+			}
+		})
+	}
+}
+
+func TestEngineTrustsItsOwnPosition(t *testing.T) {
+	t.Parallel()
+	_, bus, recvCh, push := newConnectedTestEngine(t)
+	push(map[string]any{"type": "device_changed", "is_active": true})
+	waitState(t, bus.states)
+
+	push(map[string]any{"type": "track_changed", "item": map[string]any{"uri": "spotify:track:b"}})
+	push(map[string]any{"type": "playback_changed", "status": "playing"})
+	deadline := time.After(2 * stateCheckDelay)
+	for {
+		select {
+		case cmd := <-recvCh:
+			if cmd["command"] == "get_state" {
+				t.Fatal("the active device knows its position")
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
 func TestEngineReadsAvailableActions(t *testing.T) {
 	_, bus, _, push := newConnectedTestEngine(t)
 	for name, test := range map[string]struct {

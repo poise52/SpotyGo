@@ -241,6 +241,10 @@ func (e *Engine) detach() {
 		e.queueRefreshTimer.Stop()
 		e.queueRefreshTimer = nil
 	}
+	if e.stateCheckTimer != nil {
+		e.stateCheckTimer.Stop()
+		e.stateCheckTimer = nil
+	}
 	e.stopLinkTimerLocked()
 	e.conn = nil
 	e.loggedIn = false

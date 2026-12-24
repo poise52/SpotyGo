@@ -16,6 +16,7 @@ const (
 	jamContextPrefix    = "spotify:list:jam-list:"
 	queueBroadcastLimit = 10
 	queueRefreshDelay   = 80 * time.Millisecond
+	stateCheckDelay     = time.Second
 	commandTimeout      = 2 * time.Second
 )
 
@@ -44,6 +45,7 @@ type Engine struct {
 	isActive          bool
 	queueRequests     int
 	queueRefreshTimer *time.Timer
+	stateCheckTimer   *time.Timer
 	linkTimer         *time.Timer
 }
 
@@ -252,6 +254,30 @@ func (e *Engine) scheduleQueueRefresh(ctx context.Context) {
 		defer cancel()
 		if err := e.RefreshQueue(reqCtx); err != nil && ctx.Err() == nil {
 			e.log.Warn("refresh soloist queue failed", "error", err)
+		}
+	})
+}
+
+func (e *Engine) scheduleRemoteStateCheck(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.stateCheckTimer != nil {
+		e.stateCheckTimer.Stop()
+	}
+	if e.isActive {
+		return
+	}
+	e.stateCheckTimer = time.AfterFunc(stateCheckDelay, func() {
+		e.mu.RLock()
+		needed := e.conn != nil && !e.isActive
+		e.mu.RUnlock()
+		if !needed {
+			return
+		}
+		reqCtx, cancel := context.WithTimeout(ctx, commandTimeout)
+		defer cancel()
+		if err := e.sendCommand(reqCtx, map[string]any{"command": "get_state"}); err != nil && ctx.Err() == nil {
+			e.log.Warn("check soloist state failed", "error", err)
 		}
 	})
 }
