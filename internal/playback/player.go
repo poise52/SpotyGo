@@ -138,7 +138,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	if update.Active && !p.active {
 		p.remoteID = ""
 	}
-	if p.raw.Track != nil && (p.active && !update.Active || p.replacedElsewhere(previous, update)) {
+	if p.takenElsewhereLocked(previous, update) {
 		p.dropSourceLocked()
 	}
 	lost := p.recoverLocked(previous, p.active, update)
@@ -168,8 +168,14 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	}
 }
 
-func (p *Player) replacedElsewhere(previous domain.PlayerState, update domain.EngineUpdate) bool {
-	return !p.active && !update.Active && previous.Track != nil && previous.Track.URI != update.State.Track.URI
+func (p *Player) takenElsewhereLocked(previous domain.PlayerState, update domain.EngineUpdate) bool {
+	current := update.State
+	if update.Active || current.Track == nil {
+		return false
+	}
+	replaced := previous.Track != nil && previous.Track.URI != current.Track.URI
+	sounding := current.Status == domain.StatusPlaying || current.Status == domain.StatusLoading
+	return replaced || p.active && sounding
 }
 
 func (p *Player) trackStartedLocked(previous *domain.Track) {

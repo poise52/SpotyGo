@@ -493,6 +493,10 @@ func (p *Player) Transfer(ctx context.Context, deviceID string) error {
 			p.remoteID = ""
 		}
 	}
+	if p.remoteID != "" {
+		p.dropSourceLocked()
+		p.publishLocked()
+	}
 	return nil
 }
 
