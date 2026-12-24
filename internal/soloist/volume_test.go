@@ -67,6 +67,8 @@ func TestVolumeOfAnotherDeviceIsNotScaled(t *testing.T) {
 		{`{"type":"playback_state","status":"idle","is_active":false,"volume":34}`, 17},
 		{`{"type":"playback_state","status":"playing","is_active":false,"volume":34,"item":{"uri":"spotify:track:a"}}`, 34},
 		{`{"type":"volume_changed","volume":5}`, 5},
+		{`{"type":"playback_state","status":"paused","is_active":false,"volume":60,"item":{"uri":"spotify:track:a"}}`, 60},
+		{`{"type":"playback_state","status":"paused","is_active":false,"volume":34,"item":{"uri":"spotify:track:a"}}`, 17},
 		{`{"type":"playback_state","status":"playing","is_active":true,"volume":34,"item":{"uri":"spotify:track:a"}}`, 17},
 	} {
 		receive(step.message)

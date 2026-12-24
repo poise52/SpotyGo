@@ -169,11 +169,11 @@ func (e *Engine) onVolumeChanged(msg wsVolumeChanged) {
 }
 
 func (e *Engine) applyVolumeLocked(percent int) {
-	playsElsewhere := !e.isActive && e.state.Status != domain.StatusStopped
-	if playsElsewhere {
-		e.state.Volume = percent
-	} else {
+	restored := e.state.Status == domain.StatusPaused && percent == e.volume.recall()
+	if e.isActive || restored || e.state.Status == domain.StatusStopped {
 		e.state.Volume = e.scale.fromEngine(percent)
+	} else {
+		e.state.Volume = percent
 	}
 }
 
