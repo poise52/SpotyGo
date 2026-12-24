@@ -182,6 +182,7 @@ export const ru: Record<MessageKey, string> = {
   'queue.jamHostedBy': 'Джем · {host}',
   'queue.jamMembers': 'Участников: {count}',
   'queue.jamActiveSession': 'Сессия активна',
+  'queue.jamManagedInSpotify': 'Приглашать людей и завершать джем можно в приложении Spotify: другим программам он этого не разрешает',
   'queue.invite': 'Пригласить',
   'queue.endJam': 'Завершить',
   'queue.leaveJam': 'Выйти',

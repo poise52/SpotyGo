@@ -180,6 +180,7 @@ export const en = {
   'queue.jamHostedBy': 'Jam · {host}',
   'queue.jamMembers': 'Members: {count}',
   'queue.jamActiveSession': 'Active session',
+  'queue.jamManagedInSpotify': 'Invite people and end the jam in the Spotify app. Spotify does not let other apps do it',
   'queue.invite': 'Invite',
   'queue.endJam': 'End',
   'queue.leaveJam': 'Leave',

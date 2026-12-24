@@ -193,7 +193,7 @@ function onJamControlChange(next: boolean) {
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div v-if="jamInfo?.supported" class="flex items-center gap-2">
             <button
               type="button"
               :class="[
@@ -217,6 +217,10 @@ function onJamControlChange(next: boolean) {
               <span>{{ jamInfo?.isHost ? t('queue.endJam') : t('queue.leaveJam') }}</span>
             </button>
           </div>
+
+          <p v-else-if="jamInfo" class="text-xs leading-relaxed text-muted-foreground">
+            {{ t('queue.jamManagedInSpotify') }}
+          </p>
 
           <div
             v-if="inviteOpen"

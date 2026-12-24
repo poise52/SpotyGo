@@ -1,10 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
+import * as PlayerService from '~/bindings/spotygo/internal/service/playerservice'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
+import QueuePanel from '~/components/layout/QueuePanel.vue'
 import TopBar from '~/components/layout/TopBar.vue'
+import { PlayerState } from '~/bindings/spotygo/internal/domain/models'
 import { useLibraryStore } from '~/stores/library'
+import { usePlayerStore } from '~/stores/player'
 
 vi.mock('~/bindings/spotygo/internal/service/libraryservice')
 vi.mock('~/bindings/spotygo/internal/service/playerservice')
@@ -59,5 +63,16 @@ describe('TopBar', () => {
 
     await wrapper.get('[aria-label="Open search"]').trigger('click')
     expect(wrapper.emitted('openSearch')).toHaveLength(1)
+  })
+})
+
+describe('QueuePanel in a jam', () => {
+  it.each([[true, ['Invite', 'End']], [false, []]])('has buttons only when Spotify allows them: %s', async (supported, buttons) => {
+    vi.mocked(PlayerService.GetJamInfo).mockResolvedValue({ active: true, supported, members: [], isHost: true, allowControl: true })
+    const player = usePlayerStore()
+    player.applyState(new PlayerState({ revision: 1, isJam: true }))
+    await flushPromises()
+    const names = mount(QueuePanel).findAll('button').map((button) => button.text())
+    expect(names.filter((name) => ['Invite', 'End', 'Leave'].includes(name))).toEqual(buttons)
   })
 })
