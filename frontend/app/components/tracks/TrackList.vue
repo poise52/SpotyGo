@@ -83,7 +83,15 @@ const tracks = computed(() => {
   const current = playerStore.currentTrack
   return current ? [current, ...playerStore.contextQueue] : playerStore.contextQueue
 })
-const displayedCount = computed(() => libraryStore.totalTracks || tracks.value.length)
+const pendingCount = computed(() =>
+  libraryStore.activeView === 'playlist' ? (libraryStore.activePlaylist?.trackCount ?? 0) : 0,
+)
+const countLabel = computed(() => {
+  const loading = libraryStore.loadingTracks
+  const count = libraryStore.totalTracks || tracks.value.length || (loading ? pendingCount.value : 0)
+  if (libraryStore.playlistRestricted || (loading && count === 0)) return ''
+  return isArtistView.value ? t('tracklist.popularTracks', { count }) : formatTrackCount(count)
+})
 
 const isCurrentContextPlaying = computed(() => isCurrentContextActive.value && playerStore.isPlaying)
 
@@ -214,14 +222,13 @@ function isLiked(uri: string): boolean {
             </template>
             <template v-if="isAlbumView && albumYear > 0">
               <span>{{ albumYear }}</span>
-              <span> · </span>
+              <span v-if="countLabel"> · </span>
             </template>
             <template v-if="headerOwner">
               <span class="text-foreground font-medium">{{ headerOwner }}</span>
-              <span v-if="!libraryStore.playlistRestricted"> · </span>
+              <span v-if="countLabel"> · </span>
             </template>
-            <span v-if="isArtistView">{{ t('tracklist.popularTracks', { count: displayedCount }) }}</span>
-            <span v-else-if="!libraryStore.playlistRestricted">{{ formatTrackCount(displayedCount) }}</span>
+            <span>{{ countLabel || '\u00A0' }}</span>
           </p>
         </div>
       </div>
