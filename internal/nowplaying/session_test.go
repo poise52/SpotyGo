@@ -37,7 +37,10 @@ func (f *fakeDisplay) attach(commands commands) error {
 	return f.err
 }
 
-func (f *fakeDisplay) show(item item, cover []byte) { f.shown <- shownItem{item, string(cover)} }
+func (f *fakeDisplay) show(item item, cover []byte) error {
+	f.shown <- shownItem{item, string(cover)}
+	return nil
+}
 
 func newTestSession(displayErr error) (*Session, *fakeDisplay, *fakeControls) {
 	controls := &fakeControls{calls: make(chan string, 8)}

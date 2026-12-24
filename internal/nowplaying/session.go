@@ -31,7 +31,7 @@ type Controls interface {
 
 type display interface {
 	attach(commands commands) error
-	show(item item, cover []byte)
+	show(item item, cover []byte) error
 }
 
 type commands struct {
@@ -109,7 +109,11 @@ func (s *Session) presentLocked() {
 		}
 	}
 	current, cover := s.shown, s.cover
-	s.onMain(func() { s.display.show(current, cover) })
+	s.onMain(func() {
+		if err := s.display.show(current, cover); err != nil {
+			s.log.Warn("show now playing failed", "error", err)
+		}
+	})
 }
 
 func (s *Session) loadCover(url string) {
@@ -176,10 +180,10 @@ func fetchCover(ctx context.Context, url string) ([]byte, error) {
 }
 
 type item struct {
-	title, artist, album, coverURL string
-	status                         domain.PlaybackStatus
-	duration, position             time.Duration
-	takenAt                        time.Time
+	id, title, artist, album, coverURL string
+	status                             domain.PlaybackStatus
+	duration, position                 time.Duration
+	takenAt                            time.Time
 }
 
 func newItem(state domain.PlayerState, now time.Time) item {
@@ -191,6 +195,7 @@ func newItem(state domain.PlayerState, now time.Time) item {
 		artists[i] = artist.Name
 	}
 	return item{
+		id:       state.Track.ID,
 		title:    state.Track.Name,
 		artist:   strings.Join(artists, ", "),
 		album:    state.Track.Album.Name,
@@ -206,12 +211,15 @@ func (i item) playing() bool {
 	return i.status == domain.StatusPlaying || i.status == domain.StatusLoading
 }
 
-func (i item) continues(previous item) bool {
-	expected := previous.position
-	if previous.status == domain.StatusPlaying {
-		expected += i.takenAt.Sub(previous.takenAt)
+func (i item) positionAt(now time.Time) time.Duration {
+	if i.status != domain.StatusPlaying {
+		return i.position
 	}
-	drift := (i.position - expected).Abs()
+	return i.position + now.Sub(i.takenAt)
+}
+
+func (i item) continues(previous item) bool {
+	drift := (i.position - previous.positionAt(i.takenAt)).Abs()
 	previous.position, previous.takenAt = i.position, i.takenAt
 	return i == previous && drift < positionAccuracy
 }

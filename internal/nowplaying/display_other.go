@@ -1,4 +1,4 @@
-//go:build !darwin || !purego
+//go:build !windows && !linux && (!darwin || !purego)
 
 package nowplaying
 
@@ -10,4 +10,4 @@ func newDisplay() display { return unsupportedDisplay{} }
 
 func (unsupportedDisplay) attach(commands) error { return errors.ErrUnsupported }
 
-func (unsupportedDisplay) show(item, []byte) {}
+func (unsupportedDisplay) show(item, []byte) error { return nil }

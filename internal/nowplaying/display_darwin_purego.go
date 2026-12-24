@@ -110,11 +110,11 @@ func listen(commands commands) error {
 	return nil
 }
 
-func (m *mediaCenter) show(item item, cover []byte) {
+func (m *mediaCenter) show(item item, cover []byte) error {
 	if item.status == domain.StatusStopped {
 		m.center.Send(selector("setNowPlayingInfo:"), objc.ID(0))
 		m.center.Send(selector("setPlaybackState:"), centerStopped)
-		return
+		return nil
 	}
 
 	rate, state := 0.0, centerPaused
@@ -131,7 +131,7 @@ func (m *mediaCenter) show(item item, cover []byte) {
 	set(m.keys.artist, text(item.artist))
 	set(m.keys.album, text(item.album))
 	set(m.keys.duration, number(item.duration.Seconds()))
-	set(m.keys.position, number(item.position.Seconds()))
+	set(m.keys.position, number(item.positionAt(time.Now()).Seconds()))
 	set(m.keys.rate, number(rate))
 	if artwork := newArtwork(cover); artwork != 0 {
 		set(m.keys.artwork, artwork)
@@ -143,6 +143,7 @@ func (m *mediaCenter) show(item item, cover []byte) {
 		m.eligible = true
 	}
 	m.center.Send(selector("setPlaybackState:"), state)
+	return nil
 }
 
 func newArtwork(cover []byte) objc.ID {
