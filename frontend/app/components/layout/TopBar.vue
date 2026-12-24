@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Home, LogOut, Search, Settings } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, GalleryVerticalEnd, Home, LogOut, Search, Settings } from '@lucide/vue'
 
 const emit = defineEmits<{
   openSearch: []
@@ -69,23 +69,43 @@ const searchPillText = computed(() => {
       </button>
     </div>
 
-    <button
-      type="button"
+    <div
       style="--wails-draggable: no-drag"
-      :aria-label="t('topbar.openSearch')"
-      class="w-[360px] max-w-[44vw] h-9 rounded-full bg-card hover:bg-secondary border border-border/80 px-3.5 flex items-center justify-between gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-      @click="emit('openSearch')"
+      class="w-[360px] max-w-[44vw] h-9 rounded-full bg-card border border-border/80 flex items-center text-sm text-muted-foreground overflow-hidden"
     >
-      <span class="flex items-center gap-2 min-w-0">
-        <Search class="size-4 shrink-0" />
-        <span :class="['truncate', libraryStore.activeView === 'search' && libraryStore.searchQuery ? 'text-foreground' : '']">
-          {{ searchPillText }}
+      <button
+        type="button"
+        :aria-label="t('topbar.openSearch')"
+        class="h-full flex-1 min-w-0 pl-3.5 pr-2.5 flex items-center justify-between gap-2 hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+        @click="emit('openSearch')"
+      >
+        <span class="flex items-center gap-2 min-w-0">
+          <Search class="size-4 shrink-0" />
+          <span :class="['truncate', libraryStore.activeView === 'search' && libraryStore.searchQuery ? 'text-foreground' : '']">
+            {{ searchPillText }}
+          </span>
         </span>
-      </span>
-      <kbd class="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
-        {{ shortcutHint }}
-      </kbd>
-    </button>
+        <kbd class="rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
+          {{ shortcutHint }}
+        </kbd>
+      </button>
+
+      <span class="w-px h-5 bg-border shrink-0" />
+
+      <button
+        type="button"
+        :title="t('topbar.browse')"
+        :aria-label="t('topbar.browse')"
+        :aria-pressed="libraryStore.activeView === 'browse'"
+        :class="[
+          'h-full pl-2.5 pr-3.5 flex items-center shrink-0 hover:bg-secondary hover:text-foreground transition-colors cursor-pointer',
+          libraryStore.activeView === 'browse' ? 'text-foreground' : '',
+        ]"
+        @click="libraryStore.openBrowse()"
+      >
+        <GalleryVerticalEnd :class="['size-4', libraryStore.activeView === 'browse' ? 'fill-current' : '']" />
+      </button>
+    </div>
 
     <div
       class="flex items-center gap-1.5 min-w-0 shrink-0"

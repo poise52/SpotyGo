@@ -3,11 +3,13 @@ import { toast } from 'vue-sonner'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import { type Album, type Artist, type Playlist, SearchResult, type TrackPage } from '~/bindings/spotygo/internal/domain/models'
 import { useFeaturedPlaylists } from '~/composables/library/useFeaturedPlaylists'
+import { useGenrePlaylists } from '~/composables/library/useGenrePlaylists'
 import { useLikes } from '~/composables/library/useLikes'
 import { useSavedLibrary } from '~/composables/library/useSavedLibrary'
 import { useTrackPager } from '~/composables/library/useTrackPager'
 import { type HistoryEntry, type LibraryView, useViewHistory } from '~/composables/library/useViewHistory'
 import type { MessageKey } from '~/locales/en'
+import { findGenre } from '~/utils/genres'
 import { playlistUriFromLink } from '~/utils/spotifyLink'
 
 export type SidebarFilter = 'all' | 'playlists' | 'albums' | 'artists'
@@ -38,6 +40,7 @@ export const useLibraryStore = defineStore('library', () => {
 
   const saved = useSavedLibrary()
   const featured = useFeaturedPlaylists()
+  const genres = useGenrePlaylists()
   const likes = useLikes()
   const pager = useTrackPager((page) => {
     if (activeView.value === 'liked') likes.markLiked(page)
@@ -51,6 +54,7 @@ export const useLibraryStore = defineStore('library', () => {
     else if (entry.artist) void openArtist(entry.artist, false)
     else if (entry.view === 'liked') void openLiked(false)
     else if (entry.view === 'search') void openSearch(entry.query ?? '', false)
+    else if (entry.view === 'browse') void openBrowse(entry.genre, false)
     else openHome(false)
   }
 
@@ -75,6 +79,11 @@ export const useLibraryStore = defineStore('library', () => {
 
   function openHome(recordHistory = true) {
     enterView({ view: 'home' }, '', recordHistory)
+  }
+
+  async function openBrowse(genreId = '', recordHistory = true) {
+    enterView({ view: 'browse', genre: genreId }, '', recordHistory)
+    await genres.showGenre(findGenre(genreId) ?? null)
   }
 
   async function openLiked(recordHistory = true) {
@@ -194,6 +203,7 @@ export const useLibraryStore = defineStore('library', () => {
     searchQuery.value = ''
     searchResults.value = null
     likes.likedMap.value = {}
+    genres.forgetGenres()
   }
 
   return {
@@ -209,6 +219,9 @@ export const useLibraryStore = defineStore('library', () => {
     saveLibrary: saved.saveLibrary,
     restoreLibrary: saved.restoreLibrary,
     ...featured,
+    activeGenre: genres.activeGenre,
+    genrePlaylists: genres.genrePlaylists,
+    loadingGenre: genres.loadingGenre,
     history: views.history,
     canGoBack: views.canGoBack,
     canGoForward: views.canGoForward,
@@ -239,6 +252,7 @@ export const useLibraryStore = defineStore('library', () => {
     addTrackToPlaylist,
     removeTrackFromPlaylist,
     openHome,
+    openBrowse,
     openLiked,
     openPlaylist,
     openAlbum,

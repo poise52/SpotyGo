@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AuthScreen from '~/components/auth/AuthScreen.vue'
+import BrowseView from '~/components/browse/BrowseView.vue'
 import HomeView from '~/components/home/HomeView.vue'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
 import NowPlayingPanel from '~/components/layout/NowPlayingPanel.vue'
@@ -98,6 +99,7 @@ onUnmounted(() => {
           <AppSidebar />
           <HomeView v-if="libraryStore.activeView === 'home'" />
           <SearchView v-else-if="libraryStore.activeView === 'search'" />
+          <BrowseView v-else-if="libraryStore.activeView === 'browse'" />
           <TrackList v-else />
           <NowPlayingPanel v-if="playerStore.nowPlayingOpen" />
           <QueuePanel v-else-if="playerStore.queueOpen" />

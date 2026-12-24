@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import AppSidebar from '~/components/layout/AppSidebar.vue'
+import TopBar from '~/components/layout/TopBar.vue'
 import { useLibraryStore } from '~/stores/library'
 
 vi.mock('~/bindings/spotygo/internal/service/libraryservice')
@@ -45,5 +46,18 @@ describe('AppSidebar', () => {
     const again = mount(AppSidebar)
     await again.get('[aria-label="Open Your Library"]').trigger('click')
     expect(again.text()).toContain('Mix')
+  })
+})
+
+describe('TopBar', () => {
+  it('has separate buttons for search and playlists', async () => {
+    const wrapper = mount(TopBar)
+    await wrapper.get('[aria-label="Browse playlists"]').trigger('click')
+    expect(useLibraryStore().activeView).toBe('browse')
+    expect(wrapper.emitted('openSearch')).toBeUndefined()
+    expect(wrapper.get('[aria-label="Browse playlists"]').attributes('aria-pressed')).toBe('true')
+
+    await wrapper.get('[aria-label="Open search"]').trigger('click')
+    expect(wrapper.emitted('openSearch')).toHaveLength(1)
   })
 })
