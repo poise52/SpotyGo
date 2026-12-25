@@ -3,7 +3,7 @@ project:
   name: spotygo
   product_name: SpotyGo
   identifier: com.spotygo.app
-  version: 0.1.4
+  version: 0.1.5
   company: SpotyGo
   description: Minimalist Spotify desktop client
   binary_name: SpotyGo
