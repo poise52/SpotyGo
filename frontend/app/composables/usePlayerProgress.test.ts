@@ -60,13 +60,46 @@ describe('usePlayerProgress', () => {
   it('follows the finger while dragging and seeks once', async () => {
     play({ positionMs: 2000 })
     const { progress } = setup()
+    progress.onDragStart()
     progress.onDrag([7000.4])
     vi.advanceTimersByTime(1000)
     expect(progress.displayMs.value).toBe(7000.4)
 
     await progress.onCommit([7500.6])
+    progress.onDragEnd()
     expect(PlayerService.Seek).toHaveBeenCalledExactlyOnceWith(7501)
     expect(progress.isDragging.value).toBe(false)
+  })
+
+  it('stays at the chosen place until the player gets there', async () => {
+    play({ positionMs: 2000, durationMs: 200_000 })
+    const { progress } = setup()
+    await progress.onCommit([90_000])
+    vi.advanceTimersByTime(500)
+    play({ positionMs: 2500, durationMs: 200_000, updatedAtMs: START + 500 })
+    await nextTick()
+    expect(progress.displayMs.value).toBe(90_500)
+    play({ positionMs: 90_000, durationMs: 200_000, updatedAtMs: START + 500 })
+    await nextTick()
+    vi.advanceTimersByTime(5000)
+    expect(progress.displayMs.value).toBe(95_000)
+  })
+
+  it.each([PlaybackStatus.StatusPlaying, PlaybackStatus.StatusPaused])('returns to the truth when seeking fails while %s', async (status) => {
+    play({ positionMs: 2000, durationMs: 200_000, status })
+    const { progress } = setup()
+    await progress.onCommit([90_000])
+    vi.advanceTimersByTime(3000)
+    expect(progress.displayMs.value).toBe(status === PlaybackStatus.StatusPlaying ? 5000 : 2000)
+  })
+
+  it('does not carry the chosen place to the next track', async () => {
+    play({ positionMs: 2000, durationMs: 200_000 })
+    const { progress } = setup()
+    await progress.onCommit([90_000])
+    play({ positionMs: 0, durationMs: 200_000, track: track('b') })
+    await nextTick()
+    expect(progress.displayMs.value).toBe(0)
   })
 
   it('stops the timer together with the window', async () => {

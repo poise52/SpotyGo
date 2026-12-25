@@ -39,7 +39,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   if (event.code === 'Tab') revealed.value = true
   if (event.code !== 'Space') return
   event.preventDefault()
-  void playerStore.togglePlay()
+  if (!event.repeat) void playerStore.togglePlay()
 })
 
 onMounted(() => Promise.all([settingsStore.readSettings().catch(() => undefined), settingsStore.loadPlatform()]))

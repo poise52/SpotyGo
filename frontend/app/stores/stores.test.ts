@@ -253,6 +253,38 @@ describe('library store', () => {
     expect(library.searching).toBe(false)
   })
 
+  it('keeps nothing of the previous search after a failure', async () => {
+    vi.mocked(LibraryService.Search)
+      .mockResolvedValueOnce(new SearchResult({ tracks: [track('first')] }))
+      .mockRejectedValueOnce(new Error('offline'))
+    const library = useLibraryStore()
+    await library.openSearch('first')
+    await library.openSearch('second')
+    expect([library.searchResults, library.searchFailed]).toEqual([null, true])
+    await library.openSearch('')
+    expect(library.searchFailed).toBe(false)
+  })
+
+  it('remembers only the last text typed into the search', async () => {
+    vi.mocked(LibraryService.Search).mockResolvedValue(new SearchResult())
+    const library = useLibraryStore()
+    library.openHome()
+    for (const text of ['p', 'pink', 'pink ', 'pink floyd']) await library.refineSearch(text)
+    expect(library.history.map((entry) => entry.query)).toEqual([undefined, 'pink floyd'])
+    expect(vi.mocked(LibraryService.Search).mock.calls.map(([text]) => text)).toEqual(['p', 'pink', 'pink floyd'])
+  })
+
+  it('drops the likes asked by the previous user', async () => {
+    const slow = deferred<Record<string, boolean>>()
+    vi.mocked(LibraryService.GetLikedStates).mockReturnValueOnce(answerWith(slow))
+    const library = useLibraryStore()
+    const asked = library.checkUnknownLikes(['spotify:track:one'])
+    library.reset()
+    slow.resolve({ 'spotify:track:one': true })
+    await asked
+    expect(library.likedMap).toEqual({})
+  })
+
   it('opens a playlist from its link', async () => {
     vi.mocked(LibraryService.GetPlaylist).mockResolvedValue(playlist)
     const found = await useLibraryStore().search('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1')

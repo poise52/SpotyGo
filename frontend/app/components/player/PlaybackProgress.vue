@@ -6,7 +6,7 @@ import { formatDuration } from '~/utils/format'
 defineProps<{ stacked?: boolean }>()
 
 const playerStore = usePlayerStore()
-const { displayMs, onDrag, onCommit } = usePlayerProgress()
+const { displayMs, onDragStart, onDrag, onDragEnd, onCommit } = usePlayerProgress()
 
 const maxMs = computed(() => Math.max(playerStore.state.durationMs, 1))
 const fillOffset = computed(() => Math.min(displayMs.value / maxMs.value, 1) * 100 - 100)
@@ -25,6 +25,9 @@ const fillOffset = computed(() => Math.min(displayMs.value / maxMs.value, 1) * 1
         :step="1000"
         :disabled="!playerStore.currentTrack"
         class="cursor-pointer [&_[data-slot=slider-track]]:h-1 [&_[data-slot=slider-range]]:hidden [&_[data-slot=slider-thumb]]:z-10 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-thumb]]:will-change-transform [&_[data-slot=slider-thumb]]:opacity-0 group-hover:[&_[data-slot=slider-thumb]]:opacity-100 group-focus-within:[&_[data-slot=slider-thumb]]:opacity-100"
+        @pointerdown.capture="onDragStart"
+        @pointerup="onDragEnd"
+        @pointercancel="onDragEnd"
         @update:model-value="onDrag"
         @value-commit="onCommit"
       />

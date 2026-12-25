@@ -24,11 +24,15 @@ const playerStore = usePlayerStore()
 const { t } = useI18n()
 const reportFailure = useFailureToast()
 
+const SEARCH_DELAY_MS = 280
+
+const latest = useLatest()
 const query = ref('')
 const loading = ref(false)
-const results = ref<SearchResult | null>(null)
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-let requestSeq = 0
+const failed = ref(false)
+const results = shallowRef<SearchResult | null>(null)
+let searchedText = ''
+let debounceTimer: ReturnType<typeof setTimeout> | undefined
 
 const trimmedQuery = computed(() => query.value.trim())
 const hasResults = computed(() => {
@@ -37,56 +41,57 @@ const hasResults = computed(() => {
   return r.tracks.length > 0 || r.albums.length > 0 || r.artists.length > 0 || r.playlists.length > 0
 })
 
-function clearTimer() {
-  if (debounceTimer) {
-    clearTimeout(debounceTimer)
-    debounceTimer = null
-  }
+function cancelSearch() {
+  clearTimeout(debounceTimer)
+  latest.cancel()
+  loading.value = false
 }
+
+function scheduleSearch(delayMs: number) {
+  cancelSearch()
+  failed.value = false
+  const text = trimmedQuery.value
+  if (!text) {
+    results.value = null
+    searchedText = ''
+    return
+  }
+  loading.value = true
+  debounceTimer = setTimeout(() => void runSearch(text), delayMs)
+}
+
+async function runSearch(text: string) {
+  const isLatest = latest.claim()
+  try {
+    const found = await libraryStore.search(text, 8)
+    if (!isLatest()) return
+    results.value = found
+    searchedText = text
+  } catch (err) {
+    if (!isLatest()) return
+    results.value = null
+    searchedText = ''
+    failed.value = true
+    reportFailure(err, 'toast.searchError')
+  }
+  loading.value = false
+}
+
+watch(trimmedQuery, () => scheduleSearch(SEARCH_DELAY_MS))
 
 watch(
   () => props.open,
   (isOpen) => {
     if (!isOpen) {
-      clearTimer()
-      requestSeq++
-      loading.value = false
+      cancelSearch()
+    } else if (trimmedQuery.value !== searchedText) {
+      results.value = null
+      scheduleSearch(0)
     }
   },
 )
 
-watch(query, (next) => {
-  clearTimer()
-  const text = next.trim()
-  if (!text) {
-    requestSeq++
-    results.value = null
-    loading.value = false
-    return
-  }
-
-  loading.value = true
-  debounceTimer = setTimeout(async () => {
-    const seq = ++requestSeq
-    try {
-      const res = await libraryStore.search(text, 8)
-      if (seq !== requestSeq) return
-      results.value = res
-    } catch (err) {
-      if (seq === requestSeq) {
-        reportFailure(err, 'toast.searchError')
-      }
-    } finally {
-      if (seq === requestSeq) {
-        loading.value = false
-      }
-    }
-  }, 280)
-})
-
-onUnmounted(() => {
-  clearTimer()
-})
+onUnmounted(cancelSearch)
 
 function closeDialog() {
   emit('update:open', false)
@@ -158,7 +163,7 @@ function openFullSearch() {
         v-else-if="!loading && !hasResults"
         class="py-10 px-4 text-center text-sm text-muted-foreground"
       >
-        {{ t('search.noResults') }}
+        {{ failed ? t('search.failed') : t('search.noResults') }}
       </div>
 
       <template v-else-if="results">

@@ -36,6 +36,12 @@ export function useViewHistory(apply: (entry: HistoryEntry) => void) {
     historyIndex.value = history.value.length - 1
   }
 
+  function replaceHistory(entry: HistoryEntry) {
+    const index = historyIndex.value
+    if (history.value[index]?.view !== entry.view) return pushHistory(entry)
+    history.value = history.value.map((known, place) => (place === index ? entry : known))
+  }
+
   function moveTo(index: number) {
     const entry = history.value[index]
     if (!entry) return
@@ -63,6 +69,7 @@ export function useViewHistory(apply: (entry: HistoryEntry) => void) {
     canGoBack,
     canGoForward,
     pushHistory,
+    replaceHistory,
     saveHistory,
     restoreHistory,
     resetHistory,

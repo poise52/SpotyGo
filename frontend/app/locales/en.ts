@@ -150,6 +150,7 @@ export const en = {
   'search.commandPrompt': 'Type a name or paste a Spotify playlist link',
   'search.searching': 'Searching...',
   'search.noResults': 'Nothing found',
+  'search.failed': 'Search failed. Try again',
   'search.tracks': 'Tracks',
   'search.albums': 'Albums',
   'search.artists': 'Artists',

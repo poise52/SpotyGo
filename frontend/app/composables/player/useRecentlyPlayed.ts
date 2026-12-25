@@ -4,6 +4,7 @@ import type { PlayerState, Track } from '~/bindings/spotygo/internal/domain/mode
 const RECENT_LIMIT = 25
 
 export function useRecentlyPlayed(state: Ref<PlayerState>) {
+  const latest = useLatest()
   const loaded = shallowRef<Track[] | null>(null)
 
   const recentlyPlayed = computed<Track[]>(() => {
@@ -15,7 +16,10 @@ export function useRecentlyPlayed(state: Ref<PlayerState>) {
   })
 
   async function loadRecentlyPlayed() {
-    loaded.value ??= await LibraryService.GetRecentlyPlayed(RECENT_LIMIT).catch(() => null)
+    if (loaded.value) return
+    const isLatest = latest.claim()
+    const tracks = await LibraryService.GetRecentlyPlayed(RECENT_LIMIT).catch(() => null)
+    if (isLatest()) loaded.value = tracks
   }
 
   function saveRecentlyPlayed(): Track[] | null {
@@ -23,6 +27,7 @@ export function useRecentlyPlayed(state: Ref<PlayerState>) {
   }
 
   function restoreRecentlyPlayed(tracks: Track[] | null) {
+    latest.cancel()
     loaded.value = tracks
   }
 

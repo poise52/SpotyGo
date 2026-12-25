@@ -34,13 +34,11 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
     const seq = requestSeq
     loadingTracks.value = true
     try {
-      const page = await load(0)
-      if (seq !== requestSeq) return false
       loader = load
-      append(page)
-      return true
+      return await appendNextTracks(load)
     } catch (err) {
       if (seq !== requestSeq) return false
+      if (tracks.value.length === 0) loader = null
       throw err
     } finally {
       if (seq === requestSeq) loadingTracks.value = false
@@ -52,13 +50,20 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
     const seq = requestSeq
     loadingMoreTracks.value = true
     try {
-      const page = await loadUnshiftedPage(loader)
-      if (seq === requestSeq) append(page)
+      await appendNextTracks(loader)
     } catch {
       return
     } finally {
       if (seq === requestSeq) loadingMoreTracks.value = false
     }
+  }
+
+  async function appendNextTracks(load: PageLoader): Promise<boolean> {
+    const seq = requestSeq
+    const page = await loadUnshiftedPage(load)
+    if (seq !== requestSeq) return false
+    append(page)
+    return page.items.length > 0 || !hasMoreTracks.value || appendNextTracks(load)
   }
 
   async function loadUnshiftedPage(load: PageLoader): Promise<TrackPage> {
@@ -78,6 +83,11 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
     return removed
   }
 
+  function shift(count: number) {
+    totalTracks.value = Math.max(0, totalTracks.value + count)
+    nextOffset.value = Math.max(0, nextOffset.value + count)
+  }
+
   return {
     tracks,
     totalTracks,
@@ -86,6 +96,7 @@ export function useTrackPager(onPage: (tracks: Track[]) => void) {
     open,
     reset,
     remove,
+    shift,
     loadMoreTracks,
   }
 }

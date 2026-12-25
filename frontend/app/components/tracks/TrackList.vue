@@ -16,6 +16,7 @@ import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
 import { thumbnailUrl } from '~/utils/cover'
+import { isOnButton } from '~/utils/events'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 const PREFETCH_ROWS = 15
@@ -318,7 +319,7 @@ function isLiked(uri: string): boolean {
               height: `${row.size}px`,
               transform: `translateY(${row.start}px)`,
             }"
-            @dblclick="playRow(row.track)"
+            @dblclick="isOnButton($event) || playRow(row.track)"
           >
             <div class="w-10 flex items-center justify-end">
               <div class="flex items-center justify-end group-hover:hidden group-focus-within:hidden">

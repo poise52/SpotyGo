@@ -152,6 +152,7 @@ export const ru: Record<MessageKey, string> = {
   'search.commandPrompt': 'Введи название или вставь ссылку на плейлист Spotify',
   'search.searching': 'Поиск...',
   'search.noResults': 'Ничего не найдено',
+  'search.failed': 'Не удалось выполнить поиск. Попробуйте ещё раз',
   'search.tracks': 'Треки',
   'search.albums': 'Альбомы',
   'search.artists': 'Исполнители',

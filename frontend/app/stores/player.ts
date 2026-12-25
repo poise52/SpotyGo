@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import * as PlayerService from '~/bindings/spotygo/internal/service/playerservice'
+import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import { PlaybackStatus, PlayerState, RepeatMode, type Track } from '~/bindings/spotygo/internal/domain/models'
 import { useConnectDevices } from '~/composables/player/useConnectDevices'
 import { useCurrentArtist } from '~/composables/player/useCurrentArtist'
@@ -9,8 +10,9 @@ import { usePlayQueue } from '~/composables/player/usePlayQueue'
 import { useRecentlyPlayed } from '~/composables/player/useRecentlyPlayed'
 import { useRightPanel } from '~/composables/player/useRightPanel'
 import { useVolume } from '~/composables/player/useVolume'
+import { LIKED_TRACKS_URI, WAVE_URI } from '~/utils/contextUris'
 
-const WAVE_URI = 'spotify:station:wave'
+const LIKED_PAGE_SIZE = 50
 
 export const usePlayerStore = defineStore('player', () => {
   const run = useCommand()
@@ -70,6 +72,13 @@ export const usePlayerStore = defineStore('player', () => {
     await run(() => PlayerService.PlayTracks(tracks, startUri, sourceUri), 'toast.playFailed')
   }
 
+  async function playLiked() {
+    await run(async () => {
+      const { items } = await LibraryService.GetLikedTracks(0, LIKED_PAGE_SIZE)
+      if (items.length > 0) await PlayerService.PlayTracks(items, '', LIKED_TRACKS_URI)
+    }, 'toast.playFailed')
+  }
+
   async function playWave() {
     if (await run(() => PlayerService.PlayWave(), 'toast.playFailed')) panel.openQueue()
   }
@@ -118,6 +127,7 @@ export const usePlayerStore = defineStore('player', () => {
     playTrack,
     playContext,
     playTracks,
+    playLiked,
     playWave,
     playRadio,
     togglePlay,

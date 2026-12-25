@@ -2,13 +2,14 @@ import { toast } from 'vue-sonner'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import type { Track } from '~/bindings/spotygo/internal/domain/models'
 
-export function useLikes() {
+export function useLikes(onSaved?: (uri: string, liked: boolean) => void) {
   const { t } = useI18n()
   const run = useCommand()
   const likedMap = ref<Record<string, boolean>>({})
   const wanted = new Map<string, boolean>()
   const savedAt = new Map<string, number>()
   let clock = 0
+  let forgottenAt = 0
 
   function setLiked(uris: string[], liked: boolean) {
     likedMap.value = { ...likedMap.value, ...Object.fromEntries(uris.map((uri) => [uri, liked])) }
@@ -23,6 +24,7 @@ export function useLikes() {
     if (unique.length === 0) return
     const askedAt = ++clock
     const states = await LibraryService.GetLikedStates(unique).catch(() => ({}))
+    if (askedAt < forgottenAt) return
     const known = Object.entries(states).filter((entry): entry is [string, boolean] =>
       typeof entry[1] === 'boolean' && !wanted.has(entry[0]) && (savedAt.get(entry[0]) ?? 0) < askedAt,
     )
@@ -45,7 +47,9 @@ export function useLikes() {
     wanted.delete(uri)
     savedAt.set(uri, ++clock)
     setLiked([uri], saved)
-    if (saved !== before) toast.success(saved ? t('toast.likedAdded') : t('toast.likedRemoved'))
+    if (saved === before) return
+    onSaved?.(uri, saved)
+    toast.success(saved ? t('toast.likedAdded') : t('toast.likedRemoved'))
   }
 
   async function saveWanted(uri: string, saved: boolean): Promise<boolean> {
@@ -55,5 +59,10 @@ export function useLikes() {
     return saveWanted(uri, next)
   }
 
-  return { likedMap, markLiked, checkLiked, checkUnknownLikes, toggleLike }
+  function forgetLikes() {
+    forgottenAt = ++clock
+    likedMap.value = {}
+  }
+
+  return { likedMap, markLiked, checkLiked, checkUnknownLikes, toggleLike, forgetLikes }
 }

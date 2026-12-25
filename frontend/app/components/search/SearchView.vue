@@ -15,6 +15,7 @@ import { vTrackMenu } from '~/composables/useTrackMenu'
 import { Skeleton } from '~/components/ui/skeleton'
 import type { Album, Artist, Track } from '~/bindings/spotygo/internal/domain/models'
 import { thumbnailUrl } from '~/utils/cover'
+import { isOnButton } from '~/utils/events'
 import { formatArtists, formatDuration } from '~/utils/format'
 
 type SearchTab = 'all' | 'tracks' | 'albums' | 'artists' | 'playlists'
@@ -38,9 +39,7 @@ const tabs = computed<Array<{ id: SearchTab, label: string }>>(() => [
 watch(
   () => libraryStore.searchQuery,
   (next) => {
-    if (next !== inputValue.value) {
-      inputValue.value = next
-    }
+    if (next !== inputValue.value.trim()) inputValue.value = next
   },
 )
 
@@ -53,7 +52,7 @@ function onInput(event: Event) {
   inputValue.value = value
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
-    void libraryStore.openSearch(value, false)
+    void libraryStore.refineSearch(value)
   }, 300)
 }
 
@@ -65,7 +64,7 @@ function submitSearch() {
 function clearSearch() {
   if (debounceTimer) clearTimeout(debounceTimer)
   inputValue.value = ''
-  void libraryStore.openSearch('', false)
+  void libraryStore.refineSearch('')
 }
 
 const results = computed(() => libraryStore.searchResults)
@@ -254,7 +253,7 @@ const displayedPlaylists = computed(() => {
       >
         <Music2 class="size-10 opacity-50" />
         <p class="text-sm">
-          {{ t('search.noResultsFor', { query: libraryStore.searchQuery }) }}
+          {{ libraryStore.searchFailed ? t('search.failed') : t('search.noResultsFor', { query: libraryStore.searchQuery }) }}
         </p>
       </div>
 
@@ -332,7 +331,7 @@ const displayedPlaylists = computed(() => {
                 :key="track.uri"
                 v-track-menu="{ track }"
                 class="flex items-center gap-3 px-2.5 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-                @dblclick="playTrack(track)"
+                @dblclick="isOnButton($event) || playTrack(track)"
               >
                 <button
                   type="button"
@@ -426,7 +425,7 @@ const displayedPlaylists = computed(() => {
               :key="track.uri"
               v-track-menu="{ track }"
               class="grid grid-cols-[1fr_minmax(120px,0.5fr)_124px] gap-3 items-center px-3 h-14 rounded-md group hover:bg-accent/70 transition-colors cursor-default"
-              @dblclick="playTrack(track)"
+              @dblclick="isOnButton($event) || playTrack(track)"
             >
               <div class="flex items-center gap-3 min-w-0">
                 <button

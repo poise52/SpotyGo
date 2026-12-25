@@ -20,6 +20,11 @@ describe('useCommand', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('is silent about a cancelled command', async () => {
+    await expect(useCommand()(() => Promise.reject('start playback: context canceled'), 'toast.playFailed')).resolves.toBe(false)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('shows the reason of any other failure', async () => {
     const run = useCommand()
     await run(() => Promise.reject(new Error('broken')), 'toast.playFailed')

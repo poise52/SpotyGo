@@ -3,13 +3,21 @@ import type { Playlist } from '~/bindings/spotygo/internal/domain/models'
 
 export function useFeaturedPlaylists() {
   const run = useCommand()
+  const latest = useLatest()
   const featuredPlaylists = shallowRef<Playlist[]>([])
 
   async function loadFeatured() {
+    const isLatest = latest.claim()
     await run(async () => {
-      featuredPlaylists.value = await LibraryService.GetFeaturedPlaylists()
+      const playlists = await LibraryService.GetFeaturedPlaylists()
+      if (isLatest()) featuredPlaylists.value = playlists
     }, 'toast.loadPlaylistsFailed')
   }
 
-  return { featuredPlaylists, loadFeatured }
+  function forgetFeatured() {
+    latest.cancel()
+    featuredPlaylists.value = []
+  }
+
+  return { featuredPlaylists, loadFeatured, forgetFeatured }
 }

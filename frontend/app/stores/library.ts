@@ -9,12 +9,12 @@ import { useSavedLibrary } from '~/composables/library/useSavedLibrary'
 import { useTrackPager } from '~/composables/library/useTrackPager'
 import { type HistoryEntry, type LibraryView, useViewHistory } from '~/composables/library/useViewHistory'
 import type { MessageKey } from '~/locales/en'
+import { LIKED_TRACKS_URI } from '~/utils/contextUris'
 import { findGenre } from '~/utils/genres'
 import { playlistUriFromLink } from '~/utils/spotifyLink'
 
 export type SidebarFilter = 'all' | 'playlists' | 'albums' | 'artists'
 
-const LIKED_TRACKS_URI = 'spotify:collection:tracks'
 const TRACK_PAGE_SIZE = 50
 const RESTRICTED_STATUS = /returned (403|404)\b/
 
@@ -36,12 +36,17 @@ export const useLibraryStore = defineStore('library', () => {
   const searchQuery = ref('')
   const searchResults = ref<SearchResult | null>(null)
   const searching = ref(false)
+  const searchFailed = ref(false)
   let viewSeq = 0
 
   const saved = useSavedLibrary()
   const featured = useFeaturedPlaylists()
   const genres = useGenrePlaylists()
-  const likes = useLikes()
+  const likes = useLikes((uri, liked) => {
+    if (activeView.value !== 'liked') return
+    if (liked) pager.shift(1)
+    else if (pager.tracks.value.some((track) => track.uri === uri)) pager.shift(-1)
+  })
   const pager = useTrackPager((page) => {
     if (activeView.value === 'liked') likes.markLiked(page)
     else void likes.checkLiked(page.map((track) => track.uri))
@@ -69,6 +74,7 @@ export const useLibraryStore = defineStore('library', () => {
     loadingArtistAlbums.value = false
     playlistRestricted.value = false
     searching.value = false
+    searchFailed.value = false
     if (recordHistory) views.pushHistory(entry)
     return ++viewSeq
   }
@@ -143,6 +149,13 @@ export const useLibraryStore = defineStore('library', () => {
     loadingArtistAlbums.value = false
   }
 
+  async function refineSearch(query: string) {
+    const trimmed = query.trim()
+    if (activeView.value === 'search' && trimmed === searchQuery.value) return
+    views.replaceHistory({ view: 'search', query: trimmed })
+    await openSearch(trimmed, false)
+  }
+
   async function openSearch(query: string, recordHistory = true) {
     const trimmed = query.trim()
     const seq = enterView({ view: 'search', query: trimmed }, '', recordHistory)
@@ -158,7 +171,10 @@ export const useLibraryStore = defineStore('library', () => {
       searchResults.value = result
       void likes.checkLiked(result.tracks.map((track) => track.uri))
     } catch (err) {
-      if (seq === viewSeq) reportFailure(err, 'toast.searchError')
+      if (seq !== viewSeq) return
+      searchResults.value = null
+      searchFailed.value = true
+      reportFailure(err, 'toast.searchError')
     } finally {
       if (seq === viewSeq) searching.value = false
     }
@@ -202,7 +218,8 @@ export const useLibraryStore = defineStore('library', () => {
     sidebarFilter.value = 'all'
     searchQuery.value = ''
     searchResults.value = null
-    likes.likedMap.value = {}
+    likes.forgetLikes()
+    featured.forgetFeatured()
     genres.forgetGenres()
   }
 
@@ -218,7 +235,8 @@ export const useLibraryStore = defineStore('library', () => {
     loadLibrary: saved.loadLibrary,
     saveLibrary: saved.saveLibrary,
     restoreLibrary: saved.restoreLibrary,
-    ...featured,
+    featuredPlaylists: featured.featuredPlaylists,
+    loadFeatured: featured.loadFeatured,
     activeGenre: genres.activeGenre,
     genrePlaylists: genres.genrePlaylists,
     loadingGenre: genres.loadingGenre,
@@ -249,6 +267,7 @@ export const useLibraryStore = defineStore('library', () => {
     searchQuery,
     searchResults,
     searching,
+    searchFailed,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
     openHome,
@@ -258,6 +277,7 @@ export const useLibraryStore = defineStore('library', () => {
     openAlbum,
     openArtist,
     openSearch,
+    refineSearch,
     search,
     reset,
   }

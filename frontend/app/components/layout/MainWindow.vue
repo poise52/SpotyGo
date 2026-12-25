@@ -13,6 +13,7 @@ import SearchView from '~/components/search/SearchView.vue'
 import SettingsDialog from '~/components/settings/SettingsDialog.vue'
 import TrackContextMenu from '~/components/tracks/TrackContextMenu.vue'
 import TrackList from '~/components/tracks/TrackList.vue'
+import { shortcutLetter } from '~/utils/events'
 
 const TOAST_OFFSET = { bottom: '100px', right: '16px' }
 
@@ -39,7 +40,6 @@ watch(
         libraryStore.loadFeatured(),
         playerStore.loadRecentlyPlayed(),
         playerStore.init(),
-        settingsStore.load(),
       ])
     } else {
       libraryStore.reset()
@@ -50,9 +50,9 @@ watch(
 )
 
 function handleKeydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+  if ((event.metaKey || event.ctrlKey) && shortcutLetter(event) === 'k') {
     event.preventDefault()
-    if (authStore.isAuthenticated && !settingsOpen.value) {
+    if (!event.repeat && authStore.isAuthenticated && !settingsOpen.value) {
       searchOpen.value = !searchOpen.value
     }
     return
@@ -69,7 +69,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   event.preventDefault()
-  playerStore.togglePlay()
+  if (!event.repeat) void playerStore.togglePlay()
 }
 
 onMounted(() => {

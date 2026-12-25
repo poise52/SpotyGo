@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
-import { type JamInfo, PlayerState, RepeatMode } from '~/bindings/spotygo/internal/domain/models'
+import { type JamInfo, PlayerState, RepeatMode, type Track } from '~/bindings/spotygo/internal/domain/models'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
 import * as PlayerService from '~/bindings/spotygo/internal/service/playerservice'
 import { useConnectDevices } from '~/composables/player/useConnectDevices'
@@ -23,6 +23,7 @@ function playerState(state: Partial<PlayerState> = {}) {
 describe('useVolume', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    localStorage.clear()
   })
 
   it('sends only the last position of a quick drag', async () => {
@@ -106,6 +107,17 @@ describe('usePlayQueue', () => {
 })
 
 describe('useRecentlyPlayed', () => {
+  it('drops the answer that came after signing out', async () => {
+    const slow = deferred<Track[]>()
+    vi.mocked(LibraryService.GetRecentlyPlayed).mockReturnValueOnce(slow.promise as never)
+    const recent = useRecentlyPlayed(playerState())
+    const loading = recent.loadRecentlyPlayed()
+    recent.restoreRecentlyPlayed(null)
+    slow.resolve([track('private')])
+    await loading
+    expect(recent.recentlyPlayed.value).toEqual([])
+  })
+
   it('puts this session first and repeats nothing', async () => {
     vi.mocked(LibraryService.GetRecentlyPlayed).mockResolvedValue([track('b'), track('c')])
     const recent = useRecentlyPlayed(playerState({ previous: [track('a'), track('b'), track('', { uri: '' })] }))

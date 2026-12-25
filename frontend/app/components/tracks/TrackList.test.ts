@@ -1,41 +1,62 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Playlist, TrackPage } from '~/bindings/spotygo/internal/domain/models'
+import type { Playlist } from '~/bindings/spotygo/internal/domain/models'
 import * as LibraryService from '~/bindings/spotygo/internal/service/libraryservice'
+import * as PlayerService from '~/bindings/spotygo/internal/service/playerservice'
 import TrackList from '~/components/tracks/TrackList.vue'
+import { translate } from '~/composables/useI18n'
 import { useLibraryStore } from '~/stores/library'
-import { deferred, track, trackPage } from '~~/tests/backend'
+import { track, trackPage } from '~~/tests/backend'
 
 vi.mock('~/bindings/spotygo/internal/service/libraryservice')
 vi.mock('~/bindings/spotygo/internal/service/playerservice')
 
-const playlist: Playlist = { id: 'p', uri: 'spotify:playlist:p', name: 'Mix', owner: 'Me', trackCount: 58, canEdit: true }
+const playlist: Playlist = { id: 'p', uri: 'spotify:playlist:p', name: 'Mix', trackCount: 60, canEdit: true }
 
-describe('TrackList header', () => {
+describe('TrackList', () => {
   beforeEach(() => {
     vi.mocked(LibraryService.GetLikedStates).mockResolvedValue({})
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(560)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800)
   })
 
-  it.each([
-    ['playlist', () => useLibraryStore().openPlaylist(playlist), LibraryService.GetPlaylistTracks, '58 tracks'],
-    ['liked', () => useLibraryStore().openLiked(), LibraryService.GetLikedTracks, ''],
-  ] as const)('never says "0 tracks" while the %s list is loading', async (_, open, request, promised) => {
-    const slow = deferred<TrackPage>()
-    vi.mocked(request).mockReturnValue(slow.promise as never)
-    const opening = open()
-    const wrapper = mount(TrackList)
-    expect(wrapper.text()).not.toContain('0 tracks')
-    expect(wrapper.text()).toContain(promised)
-
-    slow.resolve(trackPage([track('a')], 61, 0, 50))
-    await opening
+  it('does not start a track when its buttons are clicked twice', async () => {
+    vi.mocked(LibraryService.GetPlaylistTracks).mockResolvedValue(trackPage([track('a')], 1, 0, 50))
+    const wrapper = mount(TrackList, { attachTo: document.body })
+    await useLibraryStore().openPlaylist(playlist)
     await flushPromises()
-    expect(wrapper.text()).toContain('61 tracks')
+    const add = wrapper.get(`[aria-label="${translate('en', 'tracklist.addToQueue')}"]`)
+    await add.trigger('click')
+    await add.trigger('click')
+    await add.trigger('dblclick')
+    expect(PlayerService.AddToQueue).toHaveBeenCalledTimes(2)
+    expect(PlayerService.PlayContext).not.toHaveBeenCalled()
   })
 
-  it('says how many tracks an empty playlist has', async () => {
-    vi.mocked(LibraryService.GetPlaylistTracks).mockResolvedValue(trackPage([], 0, 0, 50))
-    await useLibraryStore().openPlaylist({ ...playlist, trackCount: 0 })
-    expect(mount(TrackList).text()).toContain('0 tracks')
+  it('shows the songs that follow a page of local files', async () => {
+    const songs = Array.from({ length: 10 }, (_, index) => track(String(index)))
+    vi.mocked(LibraryService.GetPlaylistTracks).mockImplementation((async (_: string, offset: number, limit: number) =>
+      trackPage(offset < 50 ? [] : songs, 60, offset, limit)) as never)
+    const wrapper = mount(TrackList, { attachTo: document.body })
+    await useLibraryStore().openPlaylist(playlist)
+    await flushPromises()
+    expect(wrapper.text()).toContain('60 tracks')
+    expect(wrapper.text()).not.toContain(translate('en', 'tracklist.empty'))
+    expect(wrapper.text()).toContain('Track 0')
+  })
+
+  it('shows every liked song after some of them are unliked', async () => {
+    let liked = Array.from({ length: 80 }, (_, index) => track(String(index)))
+    vi.mocked(LibraryService.GetLikedTracks).mockImplementation((async (offset: number, limit: number) =>
+      trackPage(liked.slice(offset, offset + limit), liked.length, offset, limit)) as never)
+    vi.mocked(LibraryService.SetLiked).mockImplementation((async (uri: string, next: boolean) => {
+      if (!next) liked = liked.filter((entry) => entry.uri !== uri)
+    }) as never)
+    const library = useLibraryStore()
+    await library.openLiked()
+    for (const id of ['1', '3', '5']) await library.toggleLike(`spotify:track:${id}`)
+    await library.loadMoreTracks()
+    const shown = library.tracks.map((entry) => entry.uri)
+    expect(liked.map((entry) => entry.uri).filter((uri) => !shown.includes(uri))).toEqual([])
   })
 })

@@ -71,7 +71,7 @@ function openTile(tile: QuickTile) {
 
 function playTile(tile: QuickTile) {
   if (tile.kind === 'liked') {
-    void libraryStore.openLiked()
+    void playerStore.playLiked()
   } else if (tile.kind === 'playlist') {
     void playerStore.playContext(tile.playlist.uri)
   } else {
