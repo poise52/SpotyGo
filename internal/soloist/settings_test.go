@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"spotygo/internal/domain"
@@ -63,6 +64,15 @@ func TestSoloistIsFoundInOrderOfPreference(t *testing.T) {
 	}
 }
 
+func TestHomebrewIsSearched(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("there is no homebrew on windows")
+	}
+	if !slices.Contains(binaryCandidates("soloist"), "/opt/homebrew/bin/soloist") {
+		t.Fatal("homebrew on apple silicon is not searched")
+	}
+}
+
 func TestPlaybackCommands(t *testing.T) {
 	engine, _, received, _ := newConnectedTestEngine(t)
 	ctx := t.Context()
@@ -80,6 +90,8 @@ func TestPlaybackCommands(t *testing.T) {
 	expect(engine.Play(ctx, "", "spotify:album:b"), "play", "spotify:album:b")
 	expect(engine.TogglePlay(ctx), "play", "")
 	engine.mutate(func(state *domain.PlayerState) { state.Status = domain.StatusPlaying })
+	expect(engine.TogglePlay(ctx), "pause", "")
+	engine.mutate(func(state *domain.PlayerState) { state.Status = domain.StatusLoading })
 	expect(engine.TogglePlay(ctx), "pause", "")
 
 	if err := engine.Play(ctx, "", ""); !errors.Is(err, domain.ErrInvalidURI) {

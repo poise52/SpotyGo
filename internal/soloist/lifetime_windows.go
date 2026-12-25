@@ -33,19 +33,19 @@ var appJob = sync.OnceValues(func() (windows.Handle, error) {
 	return job, nil
 })
 
-func endWithApp(proc *os.Process) error {
+func endWithApp(proc *os.Process) (func(), error) {
 	job, err := appJob()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var assignErr error
 	if err := proc.WithHandle(func(handle uintptr) {
 		assignErr = windows.AssignProcessToJobObject(job, windows.Handle(handle))
 	}); err != nil {
-		return fmt.Errorf("access process handle: %w", err)
+		return nil, fmt.Errorf("access process handle: %w", err)
 	}
 	if assignErr != nil {
-		return fmt.Errorf("assign process to job object: %w", assignErr)
+		return nil, fmt.Errorf("assign process to job object: %w", assignErr)
 	}
-	return nil
+	return func() {}, nil
 }

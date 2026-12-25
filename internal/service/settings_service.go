@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"spotygo/internal/domain"
@@ -50,7 +51,7 @@ func (s *SettingsService) SaveSettings(ctx context.Context, next domain.AppSetti
 
 	if s.onApply != nil {
 		if err := s.onApply(ctx, prev, normalized); err != nil {
-			return normalized, err
+			return prev, errors.Join(err, s.store.Save(prev))
 		}
 	}
 

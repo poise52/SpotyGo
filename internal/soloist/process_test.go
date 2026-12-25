@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -23,11 +25,18 @@ import (
 const (
 	fakeUnlinked      = "unlinked"
 	fakeSoloistEnv    = "SPOTYGO_FAKE_SOLOIST"
+	fakeAppEnv        = "SPOTYGO_FAKE_APP"
+	fakeLockEnv       = "SPOTYGO_FAKE_LOCK"
+	fakeRefusedOption = "loud"
 	fakeWithoutKey    = "no-key"
 	fakeKeyMissingMsg = "Error: API key setup is incomplete. Run soloist setup-api-key with the same --data-dir, or supply --api-key."
 )
 
 func TestMain(m *testing.M) {
+	if addr := os.Getenv(fakeAppEnv); addr != "" {
+		runFakeApp(addr)
+		return
+	}
 	if os.Getenv(fakeSoloistEnv) != "" {
 		runFakeSoloist()
 		return
@@ -35,7 +44,27 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func runFakeApp(addr string) {
+	_ = os.Unsetenv(fakeAppEnv)
+	soloist := exec.Command(os.Args[0], "--ws", addr)
+	soloist.Env = append(os.Environ(), fakeSoloistEnv+"=1")
+	if err := soloist.Start(); err != nil {
+		os.Exit(1)
+	}
+	if _, err := endWithApp(soloist.Process); err != nil {
+		os.Exit(1)
+	}
+	select {}
+}
+
 func runFakeSoloist() {
+	if _, err := os.Stat(os.Getenv(fakeLockEnv)); err == nil {
+		fmt.Fprintln(os.Stderr, "another session is running for data directory")
+		os.Exit(1)
+	}
+	if slices.Contains(os.Args, fakeRefusedOption) {
+		os.Exit(1)
+	}
 	if os.Getenv(fakeSoloistEnv) == fakeWithoutKey {
 		fmt.Fprintln(os.Stderr, fakeKeyMissingMsg)
 		os.Exit(1)
@@ -168,5 +197,141 @@ func TestEngineRestartsAfterProcessCrash(t *testing.T) {
 	}
 	if err := eng.Close(); err != nil || eng.IsRunning() {
 		t.Fatalf("engine must stop on close: err=%v", err)
+	}
+}
+
+func newProcessEngine(t *testing.T) (*Engine, domain.AppSettings) {
+	t.Helper()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bus := &testEventBus{states: make(chan domain.PlayerState, 32), errors: make(chan *domain.AppError, 8)}
+	engine := NewEngine(slog.New(slog.NewTextHandler(io.Discard, nil)), bus, &memoryVolume{percent: domain.DefaultVolume}, "SpotyGo-Test")
+	settings := domain.DefaultAppSettings()
+	settings.SoloistPath = binary
+	engine.Configure(settings)
+	t.Cleanup(func() { _ = engine.Close() })
+	return engine, settings
+}
+
+func waitUntil(t *testing.T, what string, reached func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !reached() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting until %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func answers(addr string) bool {
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	port, err := findFreePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
+func TestBusySoloistIsTriedAgain(t *testing.T) {
+	lock := filepath.Join(t.TempDir(), "lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakeSoloistEnv, "1")
+	t.Setenv(fakeLockEnv, lock)
+	engine, _ := newProcessEngine(t)
+
+	if err := engine.Start(t.Context()); !errors.Is(err, errProcessExited) || engine.IsRunning() {
+		t.Fatalf("Start() error = %v, running = %v", err, engine.IsRunning())
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "soloist is started again", engine.IsRunning)
+}
+
+func TestRefusedSettingsReturnToTheWorkingOnes(t *testing.T) {
+	t.Setenv(fakeSoloistEnv, "1")
+	engine, working := newProcessEngine(t)
+	if err := engine.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	refused := working
+	refused.VolumeNormalization = fakeRefusedOption
+	if err := engine.Restart(t.Context(), refused); !errors.Is(err, errProcessExited) {
+		t.Fatalf("Restart() error = %v", err)
+	}
+	waitUntil(t, "soloist runs with the previous settings", engine.IsRunning)
+	if engine.settings.VolumeNormalization == fakeRefusedOption {
+		t.Fatal("refused settings were kept")
+	}
+
+	missing := working
+	missing.SoloistPath = filepath.Join(t.TempDir(), "soloist")
+	if err := engine.Restart(t.Context(), missing); !errors.Is(err, errBinaryNotFound) || !engine.IsRunning() {
+		t.Fatalf("Restart() error = %v, running = %v", err, engine.IsRunning())
+	}
+}
+
+func TestSoloistWithoutAKeyIsStillAccepted(t *testing.T) {
+	t.Setenv(fakeSoloistEnv, fakeWithoutKey)
+	engine, settings := newProcessEngine(t)
+	settings.ExclusiveAudio = true
+	if err := engine.Restart(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	if engine.status != domain.SoloistKeyMissing || !engine.settings.ExclusiveAudio {
+		t.Fatalf("status = %q, settings = %+v", engine.status, engine.settings)
+	}
+}
+
+func TestSoloistEndsWithACrashedApp(t *testing.T) {
+	addr := freeAddress(t)
+	app := exec.Command(os.Args[0])
+	app.Env = append(os.Environ(), fakeAppEnv+"="+addr)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "soloist answers", func() bool { return answers(addr) })
+	if err := app.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = app.Wait()
+	waitUntil(t, "soloist is gone", func() bool { return !answers(addr) })
+}
+
+func TestReleasedSoloistIsLeftAlone(t *testing.T) {
+	addr := freeAddress(t)
+	soloist := exec.Command(os.Args[0], "--ws", addr)
+	soloist.Env = append(os.Environ(), fakeSoloistEnv+"=1")
+	if err := soloist.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = soloist.Process.Kill()
+		_ = soloist.Wait()
+	})
+	release, err := endWithApp(soloist.Process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "soloist answers", func() bool { return answers(addr) })
+	release()
+	time.Sleep(200 * time.Millisecond)
+	if !answers(addr) {
+		t.Fatal("soloist was stopped by the release")
 	}
 }

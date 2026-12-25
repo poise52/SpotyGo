@@ -112,20 +112,19 @@ func Run(embeddedAssets fs.FS) error {
 	windows := newWindowSwitcher()
 
 	applySettings := func(ctx context.Context, prev, next domain.AppSettings) error {
-		authClient.Configure(next.SpotifyClientID, next.OAuthRedirectPort)
-		libraryClient.SetImageSize(next.ImageSize)
-		soloistEngine.Configure(next)
-
 		soloistChanged := prev.AudioDevice != next.AudioDevice ||
 			prev.ExclusiveAudio != next.ExclusiveAudio ||
 			prev.VolumeNormalization != next.VolumeNormalization ||
 			prev.SoloistPath != next.SoloistPath
 
-		if !soloistChanged {
-			return nil
+		if soloistChanged {
+			if err := soloistEngine.Restart(ctx, next); err != nil {
+				return err
+			}
 		}
-
-		return soloistEngine.Restart(ctx, next)
+		authClient.Configure(next.SpotifyClientID, next.OAuthRedirectPort)
+		libraryClient.SetImageSize(next.ImageSize)
+		return nil
 	}
 
 	settingsService := service.NewSettingsService(settingsStore, applySettings, soloistEngine.Info)

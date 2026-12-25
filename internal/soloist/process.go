@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	dialTimeout      = 5 * time.Second
+	dialTimeout      = 15 * time.Second
 	dialRetryDelay   = 150 * time.Millisecond
 	shutdownGrace    = 1500 * time.Millisecond
 	restartDelayMin  = time.Second
@@ -48,7 +48,7 @@ func (p *process) terminate() {
 func (e *Engine) Start(ctx context.Context) error {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
-	return e.startLocked(ctx)
+	return e.startOrRetryLocked(ctx)
 }
 
 func (e *Engine) Restart(ctx context.Context, settings domain.AppSettings) error {
@@ -59,9 +59,21 @@ func (e *Engine) Restart(ctx context.Context, settings domain.AppSettings) error
 
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
+	e.mu.RLock()
+	previous := e.settings
+	e.mu.RUnlock()
+
 	e.stopLocked()
 	e.Configure(normalized)
-	return e.startLocked(ctx)
+	err := e.startLocked(ctx)
+	if err == nil || errors.Is(err, errKeyMissing) {
+		return nil
+	}
+	e.Configure(previous)
+	if restoreErr := e.startOrRetryLocked(ctx); restoreErr != nil {
+		e.log.Warn("return to the previous soloist settings failed", "error", restoreErr)
+	}
+	return err
 }
 
 func (e *Engine) Close() error {
@@ -83,15 +95,28 @@ func (e *Engine) startLocked(ctx context.Context) error {
 		stop()
 		return err
 	}
+	e.superviseLocked(runCtx, stop, proc)
+	return nil
+}
 
+func (e *Engine) startOrRetryLocked(ctx context.Context) error {
+	err := e.startLocked(ctx)
+	if err == nil || errors.Is(err, errBinaryNotFound) || errors.Is(err, errKeyMissing) {
+		return err
+	}
+	runCtx, stop := context.WithCancel(context.Background())
+	e.superviseLocked(runCtx, stop, nil)
+	return err
+}
+
+func (e *Engine) superviseLocked(ctx context.Context, stop context.CancelFunc, proc *process) {
 	done := make(chan struct{})
 	e.stop = stop
 	e.done = done
 	go func() {
 		defer close(done)
-		e.supervise(runCtx, proc)
+		e.supervise(ctx, proc)
 	}()
-	return nil
 }
 
 func (e *Engine) stopLocked() {
@@ -107,11 +132,17 @@ func (e *Engine) stopLocked() {
 func (e *Engine) supervise(ctx context.Context, proc *process) {
 	delay := restartDelayMin
 	for {
+		if proc == nil {
+			if proc = e.relaunch(ctx, &delay); proc == nil {
+				return
+			}
+		}
 		startedAt := time.Now()
 		e.attach(proc.conn)
 		err := e.readLoop(ctx, proc.conn)
 		e.detach()
 		proc.terminate()
+		proc = nil
 		if ctx.Err() != nil {
 			return
 		}
@@ -123,25 +154,26 @@ func (e *Engine) supervise(ctx context.Context, proc *process) {
 		if delay == restartDelayMin {
 			e.reportError(engineLostNotice)
 		}
+	}
+}
 
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(delay):
-			}
-			delay = min(delay*2, restartDelayMax)
-
-			next, launchErr := e.launch(ctx, ctx)
-			if launchErr == nil {
-				proc = next
-				break
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			e.log.Warn("restart soloist failed", "error", launchErr, "retry_in", delay)
+func (e *Engine) relaunch(ctx context.Context, delay *time.Duration) *process {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(*delay):
 		}
+		*delay = min(*delay*2, restartDelayMax)
+
+		proc, err := e.launch(ctx, ctx)
+		if err == nil {
+			return proc
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		e.log.Warn("restart soloist failed", "error", err, "retry_in", *delay)
 	}
 }
 
@@ -199,13 +231,16 @@ func (e *Engine) startProcess(dialCtx, runCtx context.Context) (*process, error)
 		cancel()
 		return nil, fmt.Errorf("start soloist (%s): %w", binPath, err)
 	}
-	if err := endWithApp(cmd.Process); err != nil {
+	release, err := endWithApp(cmd.Process)
+	if err != nil {
 		e.log.Warn("soloist will outlive an app crash", "error", err)
+		release = func() {}
 	}
 
 	exited := make(chan struct{})
 	go func() {
 		defer close(exited)
+		defer release()
 		if err := cmd.Wait(); err != nil && procCtx.Err() == nil {
 			e.log.Warn("soloist process exited", "error", err)
 		}

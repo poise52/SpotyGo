@@ -117,6 +117,15 @@ func findSoloistBinary(customPath string) (string, error) {
 		return path, nil
 	}
 
+	for _, c := range binaryCandidates(binName) {
+		if isRegularFile(c) {
+			return c, nil
+		}
+	}
+	return "", fmt.Errorf("%w: place %s in PATH, ~/.local/bin, or set SPOTYGO_SOLOIST_BIN", errBinaryNotFound, binName)
+}
+
+func binaryCandidates(binName string) []string {
 	candidates := make([]string, 0, 6)
 	if exePath, err := os.Executable(); err == nil {
 		candidates = append(candidates, filepath.Join(filepath.Dir(exePath), binName))
@@ -134,16 +143,9 @@ func findSoloistBinary(customPath string) (string, error) {
 		if home != "" {
 			candidates = append(candidates, filepath.Join(home, ".local", "bin", binName))
 		}
-		candidates = append(candidates, "/usr/local/bin/"+binName)
+		candidates = append(candidates, "/opt/homebrew/bin/"+binName, "/usr/local/bin/"+binName)
 	}
-	candidates = append(candidates, "."+string(os.PathSeparator)+binName)
-
-	for _, c := range candidates {
-		if isRegularFile(c) {
-			return c, nil
-		}
-	}
-	return "", fmt.Errorf("%w: place %s in PATH, ~/.local/bin, or set SPOTYGO_SOLOIST_BIN", errBinaryNotFound, binName)
+	return append(candidates, "."+string(os.PathSeparator)+binName)
 }
 
 func isRegularFile(path string) bool {

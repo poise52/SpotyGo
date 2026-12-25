@@ -53,6 +53,17 @@ func TestUnsavedSettingsAreNotApplied(t *testing.T) {
 	}
 }
 
+func TestRefusedSettingsAreTakenBack(t *testing.T) {
+	refusal := errors.New("soloist did not start")
+	store := &memorySettings{value: domain.AppSettings{SoloistPath: "working"}}
+	service := NewSettingsService(store, func(context.Context, domain.AppSettings, domain.AppSettings) error { return refusal }, nil)
+
+	current, err := service.SaveSettings(t.Context(), domain.AppSettings{SoloistPath: "broken"})
+	if !errors.Is(err, refusal) || current.SoloistPath != "working" || store.value.SoloistPath != "working" {
+		t.Fatalf("got %+v, %v, stored %+v", current, err, store.value)
+	}
+}
+
 func TestDamagedSettingsCanBeReplaced(t *testing.T) {
 	store := &memorySettings{loadErr: errors.New("damaged")}
 	previous := domain.AppSettings{}

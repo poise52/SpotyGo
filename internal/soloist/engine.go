@@ -121,10 +121,12 @@ func (e *Engine) Pause(ctx context.Context) error {
 }
 
 func (e *Engine) TogglePlay(ctx context.Context) error {
-	if e.State().Status == domain.StatusPlaying {
+	switch e.State().Status {
+	case domain.StatusPlaying, domain.StatusLoading:
 		return e.Pause(ctx)
+	default:
+		return e.Resume(ctx)
 	}
-	return e.Resume(ctx)
 }
 
 func (e *Engine) Next(ctx context.Context) error {
