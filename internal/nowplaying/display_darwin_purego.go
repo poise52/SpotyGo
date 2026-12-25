@@ -110,6 +110,8 @@ func listen(commands commands) error {
 	return nil
 }
 
+func (m *mediaCenter) wantsCover() bool { return true }
+
 func (m *mediaCenter) show(item item, cover []byte) error {
 	if item.status == domain.StatusStopped {
 		m.center.Send(selector("setNowPlayingInfo:"), objc.ID(0))

@@ -30,6 +30,7 @@ type Controls interface {
 }
 
 type display interface {
+	wantsCover() bool
 	attach(commands commands) error
 	show(item item, cover []byte) error
 }
@@ -104,7 +105,7 @@ func (s *Session) presentLocked() {
 	s.shown = s.latest
 	if s.coverURL != s.shown.coverURL {
 		s.coverURL, s.cover = s.shown.coverURL, nil
-		if s.coverURL != "" {
+		if s.coverURL != "" && s.display.wantsCover() {
 			go s.loadCover(s.coverURL)
 		}
 	}
@@ -215,11 +216,19 @@ func (i item) positionAt(now time.Time) time.Duration {
 	if i.status != domain.StatusPlaying {
 		return i.position
 	}
-	return i.position + now.Sub(i.takenAt)
+	position := i.position + now.Sub(i.takenAt)
+	if i.duration > 0 {
+		return min(position, i.duration)
+	}
+	return position
 }
 
 func (i item) continues(previous item) bool {
-	drift := (i.position - previous.positionAt(i.takenAt)).Abs()
+	jumped := i.jumpedFrom(previous)
 	previous.position, previous.takenAt = i.position, i.takenAt
-	return i == previous && drift < positionAccuracy
+	return i == previous && !jumped
+}
+
+func (i item) jumpedFrom(previous item) bool {
+	return i.id != previous.id || (i.position-previous.positionAt(i.takenAt)).Abs() >= positionAccuracy
 }

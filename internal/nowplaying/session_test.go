@@ -27,15 +27,18 @@ type shownItem struct {
 }
 
 type fakeDisplay struct {
-	err      error
-	commands commands
-	shown    chan shownItem
+	err       error
+	coverless bool
+	commands  commands
+	shown     chan shownItem
 }
 
 func (f *fakeDisplay) attach(commands commands) error {
 	f.commands = commands
 	return f.err
 }
+
+func (f *fakeDisplay) wantsCover() bool { return !f.coverless }
 
 func (f *fakeDisplay) show(item item, cover []byte) error {
 	f.shown <- shownItem{item, string(cover)}
@@ -168,6 +171,31 @@ func TestSessionStaysQuietWithoutSystemSupport(t *testing.T) {
 	session.Start()
 	session.Publish(playing("one", 0))
 	expectSilence(t, display.shown)
+}
+
+func TestSessionLoadsNoCoverForNobody(t *testing.T) {
+	session, display, _ := newTestSession(nil)
+	display.coverless = true
+	session.fetch = func(context.Context, string) ([]byte, error) {
+		t.Error("an unused cover was loaded")
+		return nil, nil
+	}
+	session.Publish(playing("one", 0))
+	session.Start()
+	receive(t, display.shown)
+	expectSilence(t, display.shown)
+}
+
+func TestPositionStopsAtTheEnd(t *testing.T) {
+	now := time.Now()
+	last := item{status: domain.StatusPlaying, duration: 10 * time.Second, position: 9 * time.Second, takenAt: now}
+	if got := last.positionAt(now.Add(time.Minute)); got != 10*time.Second {
+		t.Fatalf("position is %v", got)
+	}
+	last.duration = 0
+	if got := last.positionAt(now.Add(time.Minute)); got != 69*time.Second {
+		t.Fatalf("position of a track without a known length is %v", got)
+	}
 }
 
 func TestSessionRetriesCover(t *testing.T) {

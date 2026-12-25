@@ -133,3 +133,29 @@ func TestMediaPlayerDescribesTrack(t *testing.T) {
 		t.Fatal("stopped player still offers a track")
 	}
 }
+
+func TestMediaPlayerAnnouncesOnlyJumps(t *testing.T) {
+	player, bus, _ := attachPlayer(t)
+	show := func(shown item) bool {
+		t.Helper()
+		delete(bus.signals, playerInterface+".Seeked")
+		if err := player.show(shown, nil); err != nil {
+			t.Fatal(err)
+		}
+		_, jumped := bus.signals[playerInterface+".Seeked"]
+		return jumped
+	}
+
+	current := pausedItem()
+	if !show(current) {
+		t.Fatal("a new track was not announced")
+	}
+	current.status = domain.StatusPlaying
+	if show(current) {
+		t.Fatal("resuming looks like a jump")
+	}
+	current.position = 90 * time.Second
+	if !show(current) {
+		t.Fatal("a jump was not announced")
+	}
+}

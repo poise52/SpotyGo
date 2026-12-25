@@ -107,17 +107,21 @@ func (m *mediaPlayer) playerMethods(commands commands) map[string]any {
 	}
 }
 
+func (m *mediaPlayer) wantsCover() bool { return false }
+
 func (m *mediaPlayer) show(item item, _ []byte) error {
 	m.mu.Lock()
+	jumped := item.jumpedFrom(m.current)
 	m.current = item
 	m.mu.Unlock()
 
 	changed := playerProperties(item)
 	delete(changed, "Position")
-	return errors.Join(
-		m.bus.Emit(playerPath, propertiesInterface+".PropertiesChanged", playerInterface, changed, []string{}),
-		m.bus.Emit(playerPath, playerInterface+".Seeked", item.positionAt(time.Now()).Microseconds()),
-	)
+	err := m.bus.Emit(playerPath, propertiesInterface+".PropertiesChanged", playerInterface, changed, []string{})
+	if !jumped {
+		return err
+	}
+	return errors.Join(err, m.bus.Emit(playerPath, playerInterface+".Seeked", item.positionAt(time.Now()).Microseconds()))
 }
 
 func (m *mediaPlayer) item() item {

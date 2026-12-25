@@ -3,6 +3,7 @@
 package app
 
 import (
+	"maps"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -20,13 +21,13 @@ const (
 )
 
 var (
-	pointerTracker   = sync.OnceValues(registerPointerTracker)
+	pointerTracker   = sync.OnceValues(newPointerTracker)
 	acceptFirstClick = sync.OnceValue(overrideFirstMouse)
 	pointerWindows   = map[objc.ID]application.Window{}
 )
 
 func enableBackgroundPointer(window application.Window) {
-	var webview, tracker objc.ID
+	var webview objc.ID
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		application.InvokeSync(func() {
 			handle := objc.ID(uintptr(window.NativeWindow()))
@@ -34,27 +35,25 @@ func enableBackgroundPointer(window application.Window) {
 				return
 			}
 			webview = findWebview(handle.Send(objc.RegisterName("contentView")))
-			trackerClass, err := pointerTracker()
+			tracker, err := pointerTracker()
 			if webview == 0 || err != nil {
 				return
 			}
 			if err := acceptFirstClick(); err == nil {
 				pointerWindows[webview] = window
 			}
-			tracker = objc.ID(trackerClass).Send(objc.RegisterName("new"))
 			pointerWindows[tracker] = window
 			trackPointer(webview, tracker)
 		})
 	})
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		application.InvokeSync(func() {
-			delete(pointerWindows, webview)
-			delete(pointerWindows, tracker)
+			maps.DeleteFunc(pointerWindows, func(_ objc.ID, tracked application.Window) bool { return tracked == window })
 		})
 	})
 }
 
-func registerPointerTracker() (objc.Class, error) {
+func newPointerTracker() (objc.ID, error) {
 	report := func(inside bool) any {
 		return func(self objc.ID, _ objc.SEL, _ objc.ID) {
 			if window, ok := pointerWindows[self]; ok {
@@ -62,10 +61,14 @@ func registerPointerTracker() (objc.Class, error) {
 			}
 		}
 	}
-	return objc.RegisterClass("SpotyGoPointerTracker", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+	class, err := objc.RegisterClass("SpotyGoPointerTracker", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{Cmd: objc.RegisterName("mouseEntered:"), Fn: report(true)},
 		{Cmd: objc.RegisterName("mouseExited:"), Fn: report(false)},
 	})
+	if err != nil {
+		return 0, err
+	}
+	return objc.ID(class).Send(objc.RegisterName("new")), nil
 }
 
 func overrideFirstMouse() error {

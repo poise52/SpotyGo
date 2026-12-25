@@ -179,6 +179,8 @@ func (t *transportControls) listen(commands commands) error {
 	)
 }
 
+func (t *transportControls) wantsCover() bool { return true }
+
 func (t *transportControls) show(item item, cover []byte) error {
 	if item.status == domain.StatusStopped {
 		return errors.Join(
