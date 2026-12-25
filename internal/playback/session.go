@@ -176,7 +176,7 @@ func (p *Player) restoreStation(saved domain.SessionStation) *station {
 }
 
 func (p *Player) restoreHandoffLocked(saved domain.SessionHandoff) {
-	pending := &handoff{track: saved.Track, fromList: saved.FromList}
+	lost := &handoff{track: saved.Track, fromList: saved.FromList}
 	if saved.FromList {
 		if p.list == nil {
 			return
@@ -185,9 +185,12 @@ func (p *Player) restoreHandoffLocked(saved domain.SessionHandoff) {
 		if !ok || next.URI != saved.Track.URI {
 			return
 		}
-		pending.track = next
+		lost.track = next
+	} else {
+		lost.track.QueueID = p.nextID()
+		p.returnQueuedLocked(lost.track, 0)
 	}
-	p.handoff = pending
+	p.stranded = lost
 }
 
 func (p *Player) standsByLocked() bool {

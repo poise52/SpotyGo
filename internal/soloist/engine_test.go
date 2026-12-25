@@ -597,3 +597,32 @@ func TestNormalizeSoloistSettingsAndArgs(t *testing.T) {
 		t.Fatalf("buildSoloistArgs() = %v, want %v", args, want)
 	}
 }
+
+func TestStartedTrackLeavesTheQueueAtOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		started string
+		left    int
+	}{
+		"next in the queue": {"spotify:track:c0", 2},
+		"another track":     {"spotify:track:other", 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eng := newDetachedEngine()
+			var latest domain.EngineUpdate
+			eng.Observe(func(update domain.EngineUpdate) { latest = update })
+			for _, message := range []map[string]any{
+				{"type": "queue_changed", "upcoming": upcomingItems(3)},
+				{"type": "track_changed", "item": map[string]any{"uri": tc.started}},
+			} {
+				raw, err := json.Marshal(message)
+				if err != nil {
+					t.Fatal(err)
+				}
+				eng.handleMessage(t.Context(), raw)
+			}
+			if !latest.TrackStarted || len(latest.State.Queue) != tc.left {
+				t.Fatalf("after %s started the queue has %d tracks, want %d", tc.started, len(latest.State.Queue), tc.left)
+			}
+		})
+	}
+}

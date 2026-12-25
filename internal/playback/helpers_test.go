@@ -14,6 +14,8 @@ import (
 	"spotygo/internal/domain"
 )
 
+const autoplayPrefix = "spotify:track:auto"
+
 type fakeEngine struct {
 	mu        sync.Mutex
 	state     domain.PlayerState
@@ -25,6 +27,45 @@ type fakeEngine struct {
 	offline   bool
 	holdStart bool
 	observer  func(domain.EngineUpdate)
+
+	lag         time.Duration
+	applying    sync.Mutex
+	pending     []func()
+	started     int
+	recommends  bool
+	recommended int
+}
+
+func (f *fakeEngine) perform(effect func()) {
+	if f.lag == 0 {
+		effect()
+		return
+	}
+	f.mu.Lock()
+	f.pending = append(f.pending, effect)
+	f.mu.Unlock()
+	time.AfterFunc(f.lag, func() {
+		f.applying.Lock()
+		defer f.applying.Unlock()
+		f.mu.Lock()
+		next := f.pending[0]
+		f.pending = f.pending[1:]
+		f.mu.Unlock()
+		next()
+	})
+}
+
+func (f *fakeEngine) recommendLocked() {
+	if !f.recommends {
+		return
+	}
+	queue := slices.Clone(f.state.Queue)
+	for len(queue) < 3 || queue[len(queue)-3].QueueSource != domain.QueueSourceAutoplay {
+		f.recommended++
+		uri := autoplayPrefix + fmt.Sprint(f.recommended)
+		queue = append(queue, domain.Track{URI: uri, Name: uri, QueueSource: domain.QueueSourceAutoplay})
+	}
+	f.state.Queue = queue
 }
 
 func (f *fakeEngine) update(started bool, change func()) {
@@ -52,6 +93,8 @@ func (f *fakeEngine) took() []string {
 
 func (f *fakeEngine) start(uri string) {
 	f.update(true, func() {
+		f.started++
+		f.recommendLocked()
 		f.state.Track = &domain.Track{URI: uri, ID: strings.TrimPrefix(uri, trackURIPrefix), Name: uri}
 		f.state.Status = domain.StatusPlaying
 		f.state.DurationMs = 200_000
@@ -65,6 +108,11 @@ func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 	if f.playErr != nil {
 		return f.playErr
 	}
+	f.perform(func() { f.play(uri) })
+	return nil
+}
+
+func (f *fakeEngine) play(uri string) {
 	if !strings.HasPrefix(uri, trackURIPrefix) && !f.liveJam {
 		f.update(false, func() { f.state.IsJam = false; f.state.ContextURI = uri })
 	}
@@ -73,7 +121,7 @@ func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 		held := f.holdStart
 		f.mu.Unlock()
 		if held {
-			return nil
+			return
 		}
 		f.update(false, func() {
 			f.state.ContextURI = uri
@@ -83,7 +131,6 @@ func (f *fakeEngine) Play(_ context.Context, uri, _ string) error {
 		})
 		f.start(uri)
 	}
-	return nil
 }
 
 func (f *fakeEngine) AddToQueue(_ context.Context, uri string) error {
@@ -91,46 +138,67 @@ func (f *fakeEngine) AddToQueue(_ context.Context, uri string) error {
 	if f.queueErr != nil {
 		return f.queueErr
 	}
-	f.update(false, func() {
-		entry := domain.Track{URI: uri, Name: uri, QueueSource: domain.QueueSourceUser}
-		i := 0
-		for i < len(f.state.Queue) && f.state.Queue[i].QueueSource == domain.QueueSourceUser {
-			i++
-		}
-		f.state.Queue = slices.Insert(slices.Clone(f.state.Queue), i, entry)
-	})
+	f.perform(func() { f.enqueue(uri) })
 	return nil
+}
+
+func (f *fakeEngine) enqueue(uris ...string) {
+	f.update(false, func() {
+		position := countQueued(f.state.Queue)
+		added := make([]domain.Track, len(uris))
+		for i, uri := range uris {
+			added[i] = domain.Track{URI: uri, Name: uri, QueueSource: domain.QueueSourceUser}
+		}
+		f.state.Queue = slices.Insert(slices.Clone(f.state.Queue), position, added...)
+	})
 }
 
 func (f *fakeEngine) Next(context.Context) error {
 	f.record("next")
+	f.perform(func() { f.startQueued() })
+	return nil
+}
+
+func (f *fakeEngine) startQueued() bool {
 	f.mu.Lock()
 	if len(f.state.Queue) == 0 {
 		f.mu.Unlock()
-		return nil
+		return false
 	}
 	head := f.state.Queue[0]
 	f.state.Queue = slices.Clone(f.state.Queue[1:])
 	f.mu.Unlock()
 	f.start(head.URI)
-	return nil
+	return true
+}
+
+func (f *fakeEngine) finishTrack() {
+	if !f.startQueued() {
+		f.update(false, func() { f.state.Status = domain.StatusPaused })
+	}
+}
+
+func (f *fakeEngine) startCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.started
 }
 
 func (f *fakeEngine) Activate(context.Context) error {
 	f.record("activate")
-	f.update(false, func() { f.active = true })
+	f.perform(func() { f.update(false, func() { f.active = true }) })
 	return nil
 }
 
 func (f *fakeEngine) SetShuffle(_ context.Context, enabled bool) error {
 	f.record("shuffle")
-	f.update(false, func() { f.state.Shuffle = enabled })
+	f.perform(func() { f.update(false, func() { f.state.Shuffle = enabled }) })
 	return nil
 }
 
 func (f *fakeEngine) SetRepeat(_ context.Context, mode domain.RepeatMode) error {
 	f.record("repeat " + string(mode))
-	f.update(false, func() { f.state.Repeat = mode })
+	f.perform(func() { f.update(false, func() { f.state.Repeat = mode }) })
 	return nil
 }
 

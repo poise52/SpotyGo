@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"spotygo/internal/domain"
@@ -13,9 +14,10 @@ const (
 )
 
 type launch struct {
-	discarded string
-	skipped   bool
-	expiry    *time.Timer
+	spent    []string
+	passed   int
+	skipping bool
+	expiry   *time.Timer
 }
 
 func (p *Player) launchTrack(ctx context.Context, start func() error) error {
@@ -33,16 +35,20 @@ func (p *Player) launchTrack(ctx context.Context, start func() error) error {
 func (p *Player) beginLaunch() (*launch, string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.endLaunchLocked()
 	current := &launch{}
-	current.expiry = time.AfterFunc(launchTimeout, func() { p.abandonLaunch(current) })
-	p.launch = current
+	if p.launch != nil {
+		current.spent, current.passed, current.skipping = p.launch.spent, p.launch.passed, p.launch.skipping
+	}
+	p.endLaunchLocked()
 
 	handed := ""
 	if p.handoff != nil && p.handoff.fromList {
 		handed = p.handoff.track.URI
+		current.spent, current.passed, current.skipping = []string{handed}, 0, false
 		p.handoff = nil
 	}
+	current.expiry = time.AfterFunc(launchTimeout, func() { p.abandonLaunch(current) })
+	p.launch = current
 	p.publishLocked()
 	return current, handed
 }
@@ -53,28 +59,51 @@ func (p *Player) discardHanded(ctx context.Context, current *launch, uri string)
 	})
 
 	p.mu.Lock()
-	pending := p.launch == current && p.active && indexQueued(p.raw.Queue, uri) == 0
-	if pending {
-		current.discarded = uri
-	}
-	p.mu.Unlock()
-	if !pending {
+	position := indexQueued(p.raw.Queue, uri)
+	if p.launch != current || !p.active || position < 0 {
+		p.mu.Unlock()
 		return
 	}
-	if err := p.engine.Next(ctx); err != nil {
-		p.log.Warn("discard handed track failed", "error", err)
+	if position > 0 {
+		position = countQueued(p.raw.Queue) - 1
 	}
+	passed := slices.Clone(p.raw.Queue[:position+1])
+	current.spent = uris(passed)
+	current.skipping = true
+	handed := indexQueued(passed, uri)
+	p.adoptLocked(slices.Delete(passed, handed, handed+1))
+	p.mu.Unlock()
+
+	for range current.spent {
+		if err := p.engine.Next(ctx); err != nil {
+			p.log.Warn("discard handed track failed", "error", err)
+			return
+		}
+	}
+}
+
+func (p *Player) adoptLocked(tracks []domain.Track) {
+	adopted := make([]domain.Track, len(tracks), len(tracks)+len(p.queue))
+	for i := range tracks {
+		adopted[i] = *p.describeLocked(&tracks[i])
+		adopted[i].QueueID = p.nextID()
+	}
+	p.queue = append(adopted, p.queue...)
 }
 
 func (p *Player) discardsLocked(update domain.EngineUpdate) bool {
 	current, track := p.launch, update.State.Track
-	if current == nil || track == nil || track.URI != current.discarded {
+	if current == nil || !current.skipping || track == nil {
 		return false
 	}
-	if update.TrackStarted && current.skipped {
+	if !update.TrackStarted {
+		return current.passed > 0 && current.spent[current.passed-1] == track.URI
+	}
+	next := slices.Index(current.spent[current.passed:], track.URI)
+	if next < 0 {
 		return false
 	}
-	current.skipped = current.skipped || update.TrackStarted
+	current.passed += next + 1
 	return true
 }
 
@@ -85,11 +114,18 @@ func (p *Player) abandonLaunch(current *launch) {
 		return
 	}
 	p.endLaunchLocked()
-	if current.discarded != "" {
+	if current.skipping {
 		p.raw = p.engine.State()
+		p.followEngineLocked()
 	}
 	p.publishLocked()
 	p.armHandoffLocked()
+}
+
+func (p *Player) followEngineLocked() {
+	if p.list != nil && p.raw.Track != nil && p.list.moveToURI(p.raw.Track.URI) {
+		p.outsideList = false
+	}
 }
 
 func (p *Player) endLaunchLocked() {

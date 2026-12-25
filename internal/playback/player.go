@@ -25,6 +25,9 @@ const (
 	metadataWindow    = 100
 	metadataRetry     = 30 * time.Second
 	metadataCacheSize = 500
+	replaceLead       = 300 * time.Millisecond
+	extendRetryMin    = 2 * time.Second
+	extendRetryMax    = time.Minute
 )
 
 type Catalog interface {
@@ -46,7 +49,9 @@ type Catalog interface {
 
 type handoff struct {
 	track    domain.Track
+	place    int
 	fromList bool
+	recalled bool
 }
 
 type Player struct {
@@ -75,6 +80,8 @@ type Player struct {
 	stopExtend    context.CancelFunc
 	outsideList   bool
 	handoff       *handoff
+	stranded      *handoff
+	starts        uint64
 	handoffTimer  *time.Timer
 	launch        *launch
 	deviceID      string
@@ -150,10 +157,10 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 	lost := p.recoverLocked(previous, p.active, update)
 	p.active = update.Active
 	if p.raw.Track == nil {
-		p.handoff = nil
+		p.strandHandoffLocked(update.Connected)
 	}
 	if update.TrackStarted {
-		p.trackStartedLocked(previous.Track)
+		p.trackStartedLocked(previous)
 		p.endLaunchLocked()
 	}
 	if (p.list != nil || p.station != nil) && previous.ContextURI != p.raw.ContextURI &&
@@ -161,6 +168,7 @@ func (p *Player) onEngineUpdate(update domain.EngineUpdate) {
 		p.dropSourceLocked()
 	}
 	p.restoreSessionLocked(update)
+	p.reclaimHandoffLocked()
 	p.publishLocked()
 	p.armHandoffLocked()
 	missing := p.claimMissingMetadataLocked()
@@ -185,21 +193,43 @@ func (p *Player) takenElsewhereLocked(previous domain.PlayerState, update domain
 	return replaced || p.active && sounding
 }
 
-func (p *Player) trackStartedLocked(previous *domain.Track) {
-	repeated := previous != nil && p.raw.Track != nil && previous.URI == p.raw.Track.URI
-	if previous != nil && previous.Name != "" && !repeated {
-		p.history = slices.DeleteFunc(p.history, func(track domain.Track) bool { return track.URI == previous.URI })
-		p.history = slices.Insert(p.history, 0, *previous)
-		p.history = p.history[:min(len(p.history), historyLimit)]
-	}
-	if p.handoff == nil || p.launch != nil {
+func (p *Player) trackStartedLocked(previous domain.PlayerState) {
+	p.starts++
+	if p.raw.Track == nil {
 		return
 	}
-	p.outsideList = !p.handoff.fromList
-	if p.handoff.fromList && p.list != nil {
-		p.list.moveTo(p.handoff.track.QueueID)
+	if previous.Track != nil {
+		p.stranded = nil
 	}
-	p.handoff = nil
+	repeated := previous.Track != nil && previous.Track.URI == p.raw.Track.URI
+	if previous.Track != nil && previous.Track.Name != "" && !repeated {
+		p.history = slices.DeleteFunc(p.history, func(track domain.Track) bool { return track.URI == previous.Track.URI })
+		p.history = slices.Insert(p.history, 0, *previous.Track)
+		p.history = p.history[:min(len(p.history), historyLimit)]
+	}
+	if p.launch == nil {
+		p.followStartLocked(previous.Queue, repeated)
+	}
+}
+
+func (p *Player) followStartLocked(queued []domain.Track, repeated bool) {
+	handed, started := p.handoff, p.raw.Track.URI
+	p.outsideList = p.list != nil && started != p.list.current().URI
+	if handed == nil {
+		return
+	}
+
+	position := indexQueued(queued, handed.track.URI)
+	switch {
+	case started == handed.track.URI, position == 0 && !repeated:
+		p.handoff = nil
+		p.outsideList = p.list != nil && !handed.fromList
+		if handed.fromList && p.list != nil {
+			p.list.moveTo(handed.track.QueueID)
+		}
+	case position < 0 && !repeated:
+		p.returnHandoffLocked()
+	}
 }
 
 func (p *Player) publishLocked() {
@@ -228,24 +258,10 @@ func (p *Player) composeLocked() domain.PlayerState {
 		return view
 	}
 
-	upcoming := make([]domain.Track, 0, len(native)+len(p.queue)+1)
-	if p.handoff != nil {
-		pending := p.handoff.track
-		pending.QueueID = ""
-		upcoming = append(upcoming, pending)
-		if i := indexQueued(native, pending.URI); i >= 0 {
-			native = slices.Delete(native, i, i+1)
-		}
+	upcoming, rest := p.splitNativeLocked(native)
+	if !p.playsElsewhereLocked() {
+		upcoming = append(upcoming, p.queue...)
 	}
-	var rest []domain.Track
-	for _, track := range native {
-		if track.QueueSource == domain.QueueSourceUser {
-			upcoming = append(upcoming, track)
-		} else {
-			rest = append(rest, track)
-		}
-	}
-	upcoming = append(upcoming, p.queue...)
 
 	if p.station != nil {
 		view.ContextURI = p.station.uri
@@ -271,8 +287,44 @@ func (p *Player) composeLocked() domain.PlayerState {
 	return view
 }
 
+func (p *Player) splitNativeLocked(native []domain.Track) (queued, rest []domain.Track) {
+	spent, promised := slices.Clone(p.spentLocked()), domain.Track{}
+	if p.handoff != nil && !p.handoff.recalled {
+		promised = p.handoff.track
+		promised.QueueID = ""
+	}
+	for _, track := range native {
+		skipped := slices.Index(spent, track.URI)
+		switch {
+		case track.QueueSource != domain.QueueSourceUser:
+			rest = append(rest, track)
+		case skipped >= 0:
+			spent = slices.Delete(spent, skipped, skipped+1)
+		case track.URI == promised.URI:
+			queued = append(queued, promised)
+			promised = domain.Track{}
+		default:
+			queued = append(queued, track)
+		}
+	}
+	if promised.URI != "" {
+		queued = append(queued, promised)
+	}
+	return queued, rest
+}
+
+func (p *Player) spentLocked() []string {
+	switch {
+	case p.handoff != nil && p.handoff.recalled:
+		return []string{p.handoff.track.URI}
+	case p.launch != nil:
+		return p.launch.spent
+	}
+	return nil
+}
+
 func (p *Player) upcomingFromListLocked() []domain.Track {
-	if p.handoff == nil || !p.handoff.fromList {
+	if p.handoff == nil || !p.handoff.fromList || p.handoff.recalled {
 		return p.list.upcoming(upcomingLimit)
 	}
 	handed := p.handoff.track.QueueID
@@ -404,4 +456,30 @@ func indexQueued(tracks []domain.Track, uri string) int {
 	return slices.IndexFunc(tracks, func(track domain.Track) bool {
 		return track.URI == uri && track.QueueSource == domain.QueueSourceUser
 	})
+}
+
+func uris(tracks []domain.Track) []string {
+	list := make([]string, len(tracks))
+	for i, track := range tracks {
+		list[i] = track.URI
+	}
+	return list
+}
+
+func countQueued(tracks []domain.Track) int {
+	count := slices.IndexFunc(tracks, func(track domain.Track) bool { return track.QueueSource != domain.QueueSourceUser })
+	if count < 0 {
+		return len(tracks)
+	}
+	return count
+}
+
+func lastQueued(tracks []domain.Track, uri string) int {
+	last := -1
+	for i, track := range tracks {
+		if track.URI == uri && track.QueueSource == domain.QueueSourceUser {
+			last = i
+		}
+	}
+	return last
 }

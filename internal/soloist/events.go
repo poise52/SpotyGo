@@ -3,6 +3,7 @@ package soloist
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -153,6 +154,9 @@ func (e *Engine) applyItemLocked(item wsItem) bool {
 		}
 	}
 	e.state.Track = track
+	if changed && len(e.state.Queue) > 0 && e.state.Queue[0].URI == track.URI {
+		e.state.Queue = slices.Clone(e.state.Queue[1:])
+	}
 	if track.DurationMs > 0 || changed {
 		e.state.DurationMs = track.DurationMs
 	}

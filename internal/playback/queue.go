@@ -15,8 +15,7 @@ func (p *Player) Enqueue(ctx context.Context, track domain.Track) error {
 	}
 
 	p.mu.Lock()
-	jam := p.raw.IsJam
-	playsElsewhere := !p.active && p.raw.Track != nil && !p.standsByLocked()
+	jam, playsElsewhere := p.raw.IsJam, p.playsElsewhereLocked()
 	p.mu.Unlock()
 
 	if jam {
@@ -38,12 +37,17 @@ func (p *Player) Enqueue(ctx context.Context, track domain.Track) error {
 	return nil
 }
 
+func (p *Player) playsElsewhereLocked() bool {
+	return !p.active && p.raw.Track != nil && !p.standsByLocked()
+}
+
 func (p *Player) Dequeue(queueID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, ok := p.takeQueuedLocked(queueID); !ok && !p.removeFromListLocked(queueID) {
+	if _, place := p.takeQueuedLocked(queueID); place < 0 && !p.removeFromListLocked(queueID) {
 		return
 	}
+	p.settleHandoffLocked()
 	p.publishLocked()
 	p.armHandoffLocked()
 }
@@ -70,14 +74,18 @@ func (p *Player) ClearQueue() {
 	p.armHandoffLocked()
 }
 
-func (p *Player) takeQueuedLocked(queueID string) (domain.Track, bool) {
-	i := slices.IndexFunc(p.queue, func(track domain.Track) bool { return track.QueueID == queueID })
-	if queueID == "" || i < 0 {
-		return domain.Track{}, false
+func (p *Player) takeQueuedLocked(queueID string) (domain.Track, int) {
+	place := slices.IndexFunc(p.queue, func(track domain.Track) bool { return track.QueueID == queueID })
+	if queueID == "" || place < 0 {
+		return domain.Track{}, -1
 	}
-	track := p.queue[i]
-	p.queue = slices.Delete(slices.Clone(p.queue), i, i+1)
-	return track, true
+	track := p.queue[place]
+	p.queue = slices.Delete(slices.Clone(p.queue), place, place+1)
+	return track, place
+}
+
+func (p *Player) returnQueuedLocked(track domain.Track, place int) {
+	p.queue = slices.Insert(slices.Clone(p.queue), min(place, len(p.queue)), track)
 }
 
 func (p *Player) armHandoffLocked() {
@@ -88,6 +96,8 @@ func (p *Player) armHandoffLocked() {
 	switch {
 	case p.canHandOffLocked():
 		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-handoffLead), p.handOffDue)
+	case p.canReplaceHandedLocked():
+		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-replaceLead), p.replaceHanded)
 	case p.canContinueStationLocked():
 		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-stationLead), p.continueStation)
 	}
@@ -129,7 +139,7 @@ func (p *Player) handOffDue() {
 	}
 	next := &handoff{}
 	if len(p.queue) > 0 {
-		next.track, _ = p.takeQueuedLocked(p.queue[0].QueueID)
+		next.track, next.place = p.takeQueuedLocked(p.queue[0].QueueID)
 	} else {
 		next.track, _ = p.list.next()
 		next.fromList = true
@@ -144,6 +154,7 @@ func (p *Player) handOffDue() {
 func (p *Player) handOver(ctx context.Context, next *handoff) error {
 	p.mu.Lock()
 	p.handoff = next
+	p.stranded = nil
 	p.publishLocked()
 	p.mu.Unlock()
 
@@ -157,11 +168,100 @@ func (p *Player) handOver(ctx context.Context, next *handoff) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.handoff == next {
-		p.handoff = nil
-		if !next.fromList {
-			p.queue = slices.Insert(slices.Clone(p.queue), 0, next.track)
-		}
+		p.returnHandoffLocked()
 	}
 	p.publishLocked()
 	return err
+}
+
+func (h *handoff) promises(track domain.Track) bool {
+	return h != nil && !h.recalled && track.QueueID == "" &&
+		h.track.URI == track.URI && h.track.QueueSource == track.QueueSource
+}
+
+func (p *Player) returnHandoffLocked() {
+	handed := p.handoff
+	p.handoff = nil
+	if handed != nil && !handed.fromList {
+		p.returnQueuedLocked(handed.track, handed.place)
+	}
+}
+
+func (p *Player) strandHandoffLocked(connected bool) {
+	handed := p.handoff
+	p.returnHandoffLocked()
+	if handed != nil && !connected {
+		p.stranded = handed
+	}
+}
+
+func (p *Player) reclaimHandoffLocked() {
+	lost := p.stranded
+	if lost == nil || p.handoff != nil || indexQueued(p.raw.Queue, lost.track.URI) < 0 {
+		return
+	}
+	p.stranded = nil
+	if lost.fromList {
+		if p.list == nil || p.list.positionOf(lost.track.QueueID) < 0 {
+			return
+		}
+	} else if _, place := p.takeQueuedLocked(lost.track.QueueID); place < 0 {
+		return
+	}
+	p.handoff = lost
+	p.settleHandoffLocked()
+}
+
+func (p *Player) reviewHandoffLocked() {
+	if p.handoff != nil {
+		p.handoff.recalled = false
+	}
+	p.settleHandoffLocked()
+}
+
+func (p *Player) settleHandoffLocked() {
+	if p.handoff == nil || !p.handoff.fromList || p.handoff.recalled || p.list == nil {
+		return
+	}
+	handed := p.handoff.track.QueueID
+	if p.list.shuffled {
+		p.list.playNext(handed)
+	}
+	next, ok := p.list.next()
+	p.handoff.recalled = !ok || next.QueueID != handed
+}
+
+func (p *Player) nextNativeLocked() int {
+	spent := p.spentLocked()
+	return slices.IndexFunc(p.raw.Queue, func(track domain.Track) bool {
+		return track.QueueSource == domain.QueueSourceUser && !slices.Contains(spent, track.URI)
+	})
+}
+
+func (p *Player) canReplaceHandedLocked() bool {
+	return p.handoff != nil && p.handoff.recalled && p.active && p.launch == nil && !p.raw.IsJam &&
+		p.raw.DurationMs > 0 && p.raw.Status == domain.StatusPlaying && p.raw.Repeat != domain.RepeatTrack
+}
+
+func (p *Player) replaceHanded() {
+	p.operations.Lock()
+	defer p.operations.Unlock()
+
+	p.mu.Lock()
+	if p.ctx.Err() != nil || !p.canReplaceHandedLocked() {
+		p.mu.Unlock()
+		return
+	}
+	if p.remainingLocked() > replaceLead+time.Second {
+		p.armHandoffLocked()
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(p.ctx, stationDeadline)
+	defer cancel()
+	if err := p.advance(ctx); err != nil {
+		p.log.Warn("replace handed track failed", "error", err)
+	}
 }

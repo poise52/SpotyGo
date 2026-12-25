@@ -13,6 +13,8 @@ import (
 	"spotygo/internal/domain"
 )
 
+const engineLag = 100 * time.Millisecond
+
 type step byte
 
 const (
@@ -24,27 +26,16 @@ const (
 	stepShuffle
 	stepRepeat
 	stepPick
+	stepPhone
+	stepPickPhone
 	stepNearEnd
 	stepFinish
 	stepCount
 )
 
-var stepNames = [stepCount]string{"next", "prev", "enqueue", "dequeue", "clear", "shuffle", "repeat", "pick", "near-end", "finish"}
+var stepNames = [stepCount]string{"next", "prev", "enqueue", "dequeue", "clear", "shuffle", "repeat", "pick", "phone", "pick-phone", "near-end", "finish"}
 
 func (s step) String() string { return stepNames[s] }
-
-func (f *fakeEngine) finishTrack() {
-	f.mu.Lock()
-	if len(f.state.Queue) == 0 {
-		f.mu.Unlock()
-		f.update(false, func() { f.state.Status = domain.StatusPaused })
-		return
-	}
-	head := f.state.Queue[0]
-	f.state.Queue = slices.Clone(f.state.Queue[1:])
-	f.mu.Unlock()
-	f.start(head.URI)
-}
 
 type listener struct {
 	player  *Player
@@ -76,6 +67,17 @@ func userTracks(state domain.PlayerState) []string {
 	return queued
 }
 
+func planned(queue []domain.Track) []string {
+	return uris(slices.DeleteFunc(slices.Clone(queue), func(track domain.Track) bool {
+		return track.QueueSource == domain.QueueSourceAutoplay
+	}))
+}
+
+func (l *listener) settle() {
+	time.Sleep(4 * l.engine.lag)
+	synctest.Wait()
+}
+
 func (l *listener) take(t *testing.T, action step) {
 	l.done = append(l.done, action)
 	before := l.player.State()
@@ -84,19 +86,21 @@ func (l *listener) take(t *testing.T, action step) {
 	switch action {
 	case stepNext:
 		l.check(l.player.Next(t.Context()))
-		synctest.Wait()
+		l.settle()
 		l.expectAdvance(before)
 	case stepFinish:
 		if !wasPlaying {
 			return
 		}
+		starts := l.engine.startCount()
 		time.Sleep(time.Duration(before.DurationMs-before.PositionAt(time.Now().UnixMilli())) * time.Millisecond)
 		synctest.Wait()
-		promised := l.player.State()
-		l.engine.finishTrack()
-		synctest.Wait()
-		l.expectSameQueue(before, promised)
-		l.expectAdvance(promised)
+		if l.engine.startCount() == starts {
+			l.expectSameQueue(before, l.player.State())
+			l.engine.finishTrack()
+		}
+		l.settle()
+		l.expectAdvance(before)
 	case stepPrev:
 		l.check(l.player.Prev(t.Context()))
 	case stepEnqueue:
@@ -124,8 +128,24 @@ func (l *listener) take(t *testing.T, action step) {
 			mode = domain.RepeatOff
 		}
 		l.check(l.player.SetRepeat(t.Context(), mode))
+		l.expectListOrder()
 	case stepPick:
 		l.pick(t, before)
+	case stepPhone:
+		uri := fmt.Sprintf("spotify:track:p%d", l.queued)
+		l.queued++
+		l.engine.enqueue(uri)
+		after := userTracks(l.player.State())
+		if kept := slices.DeleteFunc(slices.Clone(after), func(queued string) bool { return queued == uri }); len(after) != len(kept)+1 || !slices.Equal(kept, userTracks(before)) {
+			l.fail("the phone queued %s, but the queue is %v, was %v", uri, after, userTracks(before))
+		}
+	case stepPickPhone:
+		for _, track := range slices.Backward(before.Queue) {
+			if track.QueueSource == domain.QueueSourceUser && track.QueueID == "" {
+				l.play(t, before, track)
+				break
+			}
+		}
 	case stepNearEnd:
 		if !wasPlaying {
 			return
@@ -133,9 +153,10 @@ func (l *listener) take(t *testing.T, action step) {
 		left := time.Duration(before.DurationMs-before.PositionAt(time.Now().UnixMilli())) * time.Millisecond
 		time.Sleep(max(0, left-handoffLead+time.Second))
 		synctest.Wait()
+		l.settle()
 		l.expectSameQueue(before, l.player.State())
 	}
-	synctest.Wait()
+	l.settle()
 	l.expectSoundState(before)
 }
 
@@ -146,11 +167,11 @@ func (l *listener) dequeue(before domain.PlayerState) {
 	}
 	victim := before.Queue[position]
 	l.player.Dequeue(victim.QueueID)
-	want := uris(before.Queue)
+	want := planned(before.Queue)
 	if victim.URI != before.Track.URI {
 		want = slices.Delete(want, position, position+1)
 	}
-	if after := uris(l.player.State().Queue); !slices.Equal(after, want) {
+	if after := planned(l.player.State().Queue); !slices.Equal(after, want) {
 		l.fail("removing %s left %v, want %v", victim.URI, after, want)
 	}
 }
@@ -160,9 +181,12 @@ func (l *listener) pick(t *testing.T, before domain.PlayerState) {
 	if position == 0 || position >= len(before.Queue) {
 		return
 	}
-	picked := before.Queue[position]
+	l.play(t, before, before.Queue[position])
+}
+
+func (l *listener) play(t *testing.T, before domain.PlayerState, picked domain.Track) {
 	l.check(l.player.PlayQueued(t.Context(), picked))
-	synctest.Wait()
+	l.settle()
 
 	after := l.player.State()
 	if after.Track.URI != picked.URI {
@@ -190,14 +214,14 @@ func (l *listener) expectAdvance(before domain.PlayerState) {
 		l.fail("the queue promised %s, but %s plays", promised.URI, after.Track.URI)
 		return
 	}
-	rest := uris(before.Queue[1:])
-	if got := uris(after.Queue); len(got) < len(rest) || !slices.Equal(got[:len(rest)], rest) {
+	rest := planned(before.Queue[1:])
+	if got := planned(after.Queue); len(got) < len(rest) || !slices.Equal(got[:len(rest)], rest) {
 		l.fail("after %s the queue is %v, want %v", promised.URI, got, rest)
 	}
 }
 
 func (l *listener) expectSameQueue(before, after domain.PlayerState) {
-	if got, want := uris(after.Queue), uris(before.Queue); !slices.Equal(got, want) {
+	if got, want := planned(after.Queue), planned(before.Queue); !slices.Equal(got, want) {
 		l.fail("the queue changed by itself: %v, was %v", got, want)
 	}
 }
@@ -211,6 +235,7 @@ func (l *listener) expectSameTracks(before domain.PlayerState) {
 		l.fail("shuffle changed the user queue: %v, was %v", got, want)
 	}
 	if !after.Shuffle {
+		l.expectListOrder()
 		return
 	}
 	l.player.mu.Lock()
@@ -219,10 +244,30 @@ func (l *listener) expectSameTracks(before domain.PlayerState) {
 		lastHeard = l.player.list.current().URI
 	}
 	l.player.mu.Unlock()
-	for _, track := range before.Queue {
-		if track.URI != after.Track.URI && track.URI != lastHeard && !slices.Contains(uris(after.Queue), track.URI) {
-			l.fail("shuffle dropped %s from the queue: %v", track.URI, uris(after.Queue))
+	for _, uri := range planned(before.Queue) {
+		if uri != after.Track.URI && uri != lastHeard && !slices.Contains(uris(after.Queue), uri) {
+			l.fail("shuffle dropped %s from the queue: %v", uri, uris(after.Queue))
 		}
+	}
+}
+
+func (l *listener) expectListOrder() {
+	l.player.mu.Lock()
+	defer l.player.mu.Unlock()
+	list, view := l.player.list, l.player.view
+	if list == nil || list.shuffled {
+		return
+	}
+	current := list.order[list.cursor]
+	want := uris(list.items[current+1:])
+	if view.Repeat == domain.RepeatContext {
+		want = append(want, uris(list.items[:current+1])...)
+	}
+	got := uris(slices.DeleteFunc(slices.Clone(view.Queue), func(track domain.Track) bool {
+		return track.QueueSource != domain.QueueSourceContext
+	}))
+	if !slices.Equal(got, want) {
+		l.fail("after %s the list continues with %v, want %v", list.current().URI, got, want)
 	}
 }
 
@@ -252,34 +297,49 @@ func (l *listener) expectSoundState(before domain.PlayerState) {
 	}
 }
 
-func listen(t *testing.T, steps []step) string {
+func listen(t *testing.T, lag time.Duration, steps []step, hurry int) string {
 	t.Helper()
 	failure := ""
 	synctest.Test(t, func(t *testing.T) {
-		engine := &fakeEngine{active: true, state: domain.PlayerState{DeviceName: "SpotyGo", Repeat: domain.RepeatOff}}
+		engine := &fakeEngine{active: true, lag: lag, recommends: true, state: domain.PlayerState{DeviceName: "SpotyGo", Repeat: domain.RepeatOff}}
 		player := NewPlayer(slog.New(slog.NewTextHandler(io.Discard, nil)), engine, &fakeCatalog{}, discardBus{}, &memorySessions{})
 		defer player.Close()
 		engine.update(false, func() {})
 
 		l := &listener{player: player, engine: engine}
 		l.check(player.PlayTracks(t.Context(), makeTracks(4), "spotify:track:t1", "spotify:artist:a"))
-		synctest.Wait()
+		l.settle()
 		for _, action := range steps {
 			l.take(t, action)
 			if l.failure != "" {
 				break
 			}
 		}
+		if l.failure == "" && hurry > 0 {
+			l.hurry(t, hurry)
+		}
 		failure = l.failure
 	})
 	return failure
 }
 
-func TestQueuePromiseHoldsForEveryShortListening(t *testing.T) {
-	depth := 5
-	if testing.Short() {
-		depth = 4
+func (l *listener) hurry(t *testing.T, presses int) {
+	before := l.player.State()
+	if before.Repeat == domain.RepeatContext && len(planned(before.Queue)) < presses {
+		return
 	}
+	promised := append(planned(before.Queue), slices.Repeat([]string{autoplayPrefix}, presses)...)[presses-1]
+	for range presses {
+		l.check(l.player.Next(t.Context()))
+	}
+	l.settle()
+	if got := l.player.State().Track.URI; !strings.HasPrefix(got, promised) {
+		l.fail("%d quick presses of next led to %s, want %s", presses, got, promised)
+	}
+}
+
+func forEveryListening(t *testing.T, depth int, check func(steps []step) string) {
+	t.Helper()
 	for first := range stepCount {
 		t.Run(first.String(), func(t *testing.T) {
 			t.Parallel()
@@ -295,10 +355,30 @@ func TestQueuePromiseHoldsForEveryShortListening(t *testing.T) {
 					steps[position] = step(rest % int(stepCount))
 					rest /= int(stepCount)
 				}
-				if failure := listen(t, steps); failure != "" {
+				if failure := check(steps); failure != "" {
 					t.Fatal(failure)
 				}
 			}
+		})
+	}
+}
+
+func TestQueuePromiseHoldsForEveryShortListening(t *testing.T) {
+	depth := 4
+	if testing.Short() {
+		depth = 3
+	}
+	for _, lag := range []time.Duration{0, engineLag} {
+		t.Run("answers after "+lag.String(), func(t *testing.T) {
+			forEveryListening(t, depth, func(steps []step) string { return listen(t, lag, steps, 0) })
+		})
+	}
+}
+
+func TestQuickPressesSkipExactlyThatManyTracks(t *testing.T) {
+	for _, presses := range []int{2, 3} {
+		t.Run(fmt.Sprint(presses), func(t *testing.T) {
+			forEveryListening(t, 3, func(steps []step) string { return listen(t, engineLag, steps, presses) })
 		})
 	}
 }
@@ -311,6 +391,9 @@ func FuzzQueuePromiseHoldsForLongListening(f *testing.F) {
 		{stepRepeat, stepEnqueue, stepFinish, stepNearEnd, stepDequeue, stepDequeue, stepDequeue},
 		{stepFinish, stepFinish, stepEnqueue, stepFinish, stepNearEnd, stepShuffle, stepShuffle, stepDequeue, stepShuffle},
 		{stepRepeat, stepDequeue, stepDequeue, stepEnqueue, stepFinish, stepDequeue, stepDequeue},
+		{stepNext, stepPhone, stepNearEnd, stepPhone, stepEnqueue, stepPick},
+		{stepPhone, stepRepeat, stepNearEnd, stepPhone, stepEnqueue, stepShuffle, stepDequeue, stepDequeue},
+		{stepShuffle, stepNearEnd, stepShuffle, stepNext, stepNext, stepRepeat, stepNearEnd, stepRepeat, stepFinish},
 		{
 			stepRepeat, stepDequeue, stepDequeue, stepEnqueue, stepRepeat, stepEnqueue, stepRepeat, stepFinish,
 			stepNearEnd, stepDequeue, stepDequeue, stepEnqueue, stepEnqueue, stepPick,
@@ -327,8 +410,10 @@ func FuzzQueuePromiseHoldsForLongListening(f *testing.F) {
 		for _, value := range raw[:min(len(raw), 40)] {
 			steps = append(steps, step(value%byte(stepCount)))
 		}
-		if failure := listen(t, steps); failure != "" {
-			t.Fatal(failure)
+		for _, lag := range []time.Duration{0, engineLag} {
+			if failure := listen(t, lag, steps, 0); failure != "" {
+				t.Fatal(failure)
+			}
 		}
 	})
 }

@@ -17,6 +17,7 @@ type trackList struct {
 	cursor   int
 	shuffled bool
 	wrap     bool
+	trimmed  bool
 	known    map[string]struct{}
 
 	nextOffset int
@@ -83,6 +84,13 @@ func (l *trackList) snapshot() *domain.SessionList {
 		Shuffled:   l.shuffled,
 		Wrap:       l.wrap,
 	}
+}
+
+func (l *trackList) continues(tracks []domain.Track) bool {
+	if l.trimmed || len(tracks) > len(l.items) {
+		return false
+	}
+	return slices.EqualFunc(tracks, l.items[:len(tracks)], func(a, b domain.Track) bool { return a.URI == b.URI })
 }
 
 func (l *trackList) current() domain.Track {
@@ -202,6 +210,7 @@ func (l *trackList) remove(queueID string) bool {
 		return false
 	}
 
+	l.trimmed = true
 	removed := l.order[position]
 	l.items = slices.Delete(l.items, removed, removed+1)
 	l.order = slices.Delete(l.order, position, position+1)

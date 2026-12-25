@@ -17,14 +17,6 @@ func sequence() func() string {
 	}
 }
 
-func uris(tracks []domain.Track) []string {
-	out := make([]string, len(tracks))
-	for i, track := range tracks {
-		out[i] = track.URI
-	}
-	return out
-}
-
 func TestTrackListShuffleKeepsCurrentAndRestoresOrder(t *testing.T) {
 	list, err := newTrackList("", makeTracks(40), "spotify:track:t7", false, false, sequence())
 	if err != nil {

@@ -100,6 +100,7 @@ func (p *Player) PlayTracks(ctx context.Context, tracks []domain.Track, startURI
 
 func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI, sourceURI string) error {
 	p.mu.Lock()
+	tracks, nextOffset := p.loadedTracksLocked(sourceURI, tracks)
 	list, err := newTrackList(sourceURI, tracks, startURI, p.view.Shuffle, p.view.Repeat == domain.RepeatContext, p.nextID)
 	jam, remote, repeatsContext := p.raw.IsJam, p.remoteID, p.raw.Repeat == domain.RepeatContext
 	p.mu.Unlock()
@@ -138,13 +139,23 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 	p.dropSourceLocked()
 	p.list = list
 	p.sourceStarted = time.Now()
-	if sourceURI == likedTracksURI {
-		list.nextOffset = len(tracks)
+	if nextOffset > 0 {
+		list.nextOffset = nextOffset
 		p.extendLocked(list)
 	}
 	p.publishLocked()
 	p.armHandoffLocked()
 	return nil
+}
+
+func (p *Player) loadedTracksLocked(sourceURI string, tracks []domain.Track) ([]domain.Track, int) {
+	switch {
+	case sourceURI != likedTracksURI:
+		return tracks, 0
+	case p.list == nil || p.list.source != sourceURI || !p.list.continues(tracks):
+		return tracks, len(tracks)
+	}
+	return slices.Clone(p.list.items), p.list.nextOffset
 }
 
 func (p *Player) extendLocked(list *trackList) {
@@ -154,14 +165,25 @@ func (p *Player) extendLocked(list *trackList) {
 }
 
 func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
+	delay := extendRetryMin
 	for {
 		page, err := p.catalog.GetContextTracks(ctx, list.source, offset, upcomingLimit)
-		if err != nil {
-			if ctx.Err() == nil {
-				p.log.Warn("extend track list failed", "source", list.source, "error", err)
-			}
+		if errors.Is(err, domain.ErrNotAuthenticated) {
 			return
 		}
+		if err != nil {
+			if ctx.Err() == nil && delay == extendRetryMin {
+				p.log.Warn("extend track list failed, will retry", "source", list.source, "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(delay):
+			}
+			delay = min(2*delay, extendRetryMax)
+			continue
+		}
+		delay = extendRetryMin
 		offset += page.Limit
 		finished := page.Limit <= 0 || offset >= page.Total
 
@@ -176,7 +198,8 @@ func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
 		if finished {
 			list.nextOffset = 0
 		}
-		if short || finished {
+		p.settleHandoffLocked()
+		if short || finished || list.shuffled {
 			p.publishLocked()
 			p.armHandoffLocked()
 		}
@@ -195,13 +218,23 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 	}
 
 	p.mu.Lock()
-	if queued, ok := p.takeQueuedLocked(track.QueueID); ok {
+	if queued, place := p.takeQueuedLocked(track.QueueID); place >= 0 {
 		p.mu.Unlock()
-		return p.playFromQueue(ctx, queued)
+		return p.playFromQueue(ctx, queued, place)
 	}
 	if track.QueueID != "" && p.list != nil && p.list.positionOf(track.QueueID) >= 0 {
 		p.mu.Unlock()
 		return p.playFromList(ctx, track)
+	}
+	pending := p.handoff
+	handed := pending.promises(track)
+	if handed || track.QueueSource == domain.QueueSourceUser {
+		position := indexQueued(p.raw.Queue, track.URI)
+		p.mu.Unlock()
+		if position < 0 && !handed {
+			return domain.ErrTrackUnavailable
+		}
+		return p.skipToQueued(ctx, max(0, position), pending)
 	}
 	contextURI, native, current := p.raw.ContextURI, slices.Clone(p.view.Queue), p.station
 	p.mu.Unlock()
@@ -212,7 +245,7 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 	switch {
 	case position < 0:
 		return domain.ErrTrackUnavailable
-	case position == 0 || track.QueueSource == domain.QueueSourceUser:
+	case position == 0:
 		return p.engine.Next(ctx)
 	case track.QueueSource == domain.QueueSourceContext && supportsOffset(contextURI):
 		return p.playContext(ctx, contextURI, track.URI)
@@ -232,30 +265,23 @@ func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
 	return nil
 }
 
-func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
+func (p *Player) playFromQueue(ctx context.Context, track domain.Track, place int) error {
 	p.mu.Lock()
 	direct := p.list != nil || p.raw.Track == nil
 	pending := p.handoff
 	p.mu.Unlock()
 
 	if !direct {
-		if err := p.handOver(ctx, &handoff{track: track}); err != nil {
+		if err := p.handOver(ctx, &handoff{track: track, place: place}); err != nil {
 			return err
 		}
 		p.waitFor(ctx, handoffTimeout, func() bool {
 			return p.handoff == nil || indexQueued(p.raw.Queue, track.URI) >= 0
 		})
-		if pending != nil {
-			p.mu.Lock()
-			if !pending.fromList {
-				p.queue = slices.Insert(slices.Clone(p.queue), 0, pending.track)
-			}
-			p.mu.Unlock()
-			if err := p.engine.Next(ctx); err != nil {
-				return err
-			}
-		}
-		return p.engine.Next(ctx)
+		p.mu.Lock()
+		position := lastQueued(p.raw.Queue, track.URI)
+		p.mu.Unlock()
+		return p.skipToQueued(ctx, max(0, position), pending)
 	}
 
 	err := p.activate(ctx)
@@ -265,12 +291,67 @@ func (p *Player) playFromQueue(ctx context.Context, track domain.Track) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil {
-		p.queue = slices.Insert(slices.Clone(p.queue), 0, track)
+		p.returnQueuedLocked(track, place)
 	} else {
 		p.outsideList = p.list != nil
 	}
 	p.publishLocked()
 	return err
+}
+
+func (p *Player) skip(ctx context.Context) error {
+	p.mu.Lock()
+	starts := p.starts
+	p.mu.Unlock()
+	if err := p.engine.Next(ctx); err != nil {
+		return err
+	}
+	p.waitFor(ctx, handoffTimeout, func() bool { return p.starts != starts })
+	return nil
+}
+
+func (p *Player) skipToQueued(ctx context.Context, position int, pending *handoff) error {
+	p.mu.Lock()
+	passed := slices.Clone(p.raw.Queue[:min(position, len(p.raw.Queue))])
+	list, place := p.list, ""
+	if list != nil {
+		place = list.current().QueueID
+	}
+	p.mu.Unlock()
+
+	for range position + 1 {
+		if err := p.skip(ctx); err != nil {
+			return err
+		}
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(passed) == 0 || !p.active || p.raw.IsJam {
+		return nil
+	}
+	if handed := indexPending(passed, pending); handed >= 0 {
+		if !pending.fromList {
+			passed[handed] = pending.track
+		} else {
+			passed = slices.Delete(passed, handed, handed+1)
+			if list != nil && p.list == list {
+				list.moveTo(place)
+				p.outsideList = true
+			}
+		}
+	}
+	p.adoptLocked(passed)
+	p.publishLocked()
+	p.armHandoffLocked()
+	return nil
+}
+
+func indexPending(tracks []domain.Track, pending *handoff) int {
+	if pending == nil {
+		return -1
+	}
+	return indexQueued(tracks, pending.track.URI)
 }
 
 func (p *Player) playFromList(ctx context.Context, track domain.Track) error {
@@ -293,6 +374,9 @@ func (p *Player) playFromList(ctx context.Context, track domain.Track) error {
 	if p.list == list {
 		list.moveTo(previous.QueueID)
 		p.outsideList = outside
+		if !outside {
+			p.followEngineLocked()
+		}
 		p.publishLocked()
 	}
 	return err
@@ -320,16 +404,15 @@ func (p *Player) Toggle(ctx context.Context) error {
 
 	p.mu.Lock()
 	idle, hasList := p.raw.Track == nil, p.list != nil
-	var queued domain.Track
-	hasQueued := false
+	queued, place := domain.Track{}, -1
 	if idle && !hasList && len(p.queue) > 0 {
-		queued, hasQueued = p.takeQueuedLocked(p.queue[0].QueueID)
+		queued, place = p.takeQueuedLocked(p.queue[0].QueueID)
 	}
 	p.mu.Unlock()
 
 	switch {
-	case hasQueued:
-		return p.playFromQueue(ctx, queued)
+	case place >= 0:
+		return p.playFromQueue(ctx, queued, place)
 	case idle && hasList:
 		return p.playListCurrent(ctx)
 	}
@@ -346,6 +429,7 @@ func (p *Player) Stop(ctx context.Context) error {
 	p.queue = nil
 	p.history = nil
 	p.handoff = nil
+	p.stranded = nil
 	p.endLaunchLocked()
 	p.interrupted = nil
 	p.deviceID = ""
@@ -371,18 +455,41 @@ func (p *Player) Next(ctx context.Context) error {
 	}
 
 	p.mu.Lock()
-	if !p.active {
-		p.mu.Unlock()
+	active := p.active
+	p.mu.Unlock()
+	if !active {
 		return p.preferRemote(func() error { return p.catalog.SkipNext(ctx) }, func() error { return p.engine.Next(ctx) })
 	}
-	if p.handoff != nil || p.raw.IsJam {
+	return p.advance(ctx)
+}
+
+func (p *Player) advance(ctx context.Context) error {
+	p.mu.Lock()
+	settled := p.launch == nil || p.nextNativeLocked() < 0
+	p.mu.Unlock()
+	if !settled {
+		p.waitFor(ctx, handoffTimeout, func() bool { return p.launch == nil })
+	}
+
+	p.mu.Lock()
+	if p.raw.IsJam {
 		p.mu.Unlock()
 		return p.engine.Next(ctx)
 	}
-	if len(p.queue) > 0 {
-		track, _ := p.takeQueuedLocked(p.queue[0].QueueID)
+	pending := p.handoff
+	recalled := pending != nil && pending.recalled
+	if position := p.nextNativeLocked(); position >= 0 {
 		p.mu.Unlock()
-		return p.playFromQueue(ctx, track)
+		return p.skipToQueued(ctx, position, pending)
+	}
+	if pending != nil && !recalled {
+		p.mu.Unlock()
+		return p.skip(ctx)
+	}
+	if len(p.queue) > 0 {
+		track, place := p.takeQueuedLocked(p.queue[0].QueueID)
+		p.mu.Unlock()
+		return p.playFromQueue(ctx, track, place)
 	}
 	if p.list != nil {
 		if next, ok := p.list.next(); ok {
@@ -392,10 +499,23 @@ func (p *Player) Next(ctx context.Context) error {
 	}
 	exhausted, current := p.stationExhaustedLocked(), p.station
 	p.mu.Unlock()
-	if exhausted {
+	switch {
+	case exhausted:
 		return p.advanceStation(ctx, current)
+	case recalled:
+		return p.passHanded(ctx)
 	}
 	return p.engine.Next(ctx)
+}
+
+func (p *Player) passHanded(ctx context.Context) error {
+	if err := p.launchTrack(ctx, func() error { return p.engine.Next(ctx) }); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.outsideList = p.list != nil
+	return nil
 }
 
 func (p *Player) Prev(ctx context.Context) error {
@@ -435,9 +555,7 @@ func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
 		defer p.mu.Unlock()
 		if p.list.shuffled != enabled {
 			p.list.setShuffled(enabled)
-			if enabled && p.handoff != nil && p.handoff.fromList {
-				p.list.playNext(p.handoff.track.QueueID)
-			}
+			p.reviewHandoffLocked()
 		}
 		p.publishLocked()
 		p.armHandoffLocked()
@@ -458,6 +576,7 @@ func (p *Player) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
 	if p.list != nil {
 		if mode != domain.RepeatTrack {
 			p.list.wrap = mode == domain.RepeatContext
+			p.reviewHandoffLocked()
 			mode = domain.RepeatOff
 		}
 		native := p.raw.Repeat
