@@ -25,8 +25,8 @@ export function Logout(): $CancellablePromise<void> {
     return $Call.ByID(4275166599);
 }
 
-export function OpenExternalURL(url: string): $CancellablePromise<void> {
-    return $Call.ByID(291622523, url);
+export function OpenExternalURL(link: string): $CancellablePromise<void> {
+    return $Call.ByID(291622523, link);
 }
 
 // Private type creation functions

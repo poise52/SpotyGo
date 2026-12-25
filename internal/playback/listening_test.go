@@ -151,6 +151,9 @@ func (l *listener) take(t *testing.T, action step) {
 			return
 		}
 		left := time.Duration(before.DurationMs-before.PositionAt(time.Now().UnixMilli())) * time.Millisecond
+		if left <= 8*l.engine.lag {
+			return
+		}
 		time.Sleep(max(0, left-handoffLead+time.Second))
 		synctest.Wait()
 		l.settle()
@@ -398,6 +401,7 @@ func FuzzQueuePromiseHoldsForLongListening(f *testing.F) {
 			stepRepeat, stepDequeue, stepDequeue, stepEnqueue, stepRepeat, stepEnqueue, stepRepeat, stepFinish,
 			stepNearEnd, stepDequeue, stepDequeue, stepEnqueue, stepEnqueue, stepPick,
 		},
+		append([]step{stepNext, stepNext, stepNext, stepEnqueue}, slices.Repeat([]step{stepNearEnd}, 30)...),
 	} {
 		raw := make([]byte, len(steps))
 		for i, action := range steps {
