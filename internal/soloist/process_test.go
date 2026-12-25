@@ -54,7 +54,7 @@ func runFakeApp(addr string) {
 	if _, err := endWithApp(soloist.Process); err != nil {
 		os.Exit(1)
 	}
-	select {}
+	time.Sleep(time.Minute)
 }
 
 func runFakeSoloist() {
@@ -302,6 +302,7 @@ func TestSoloistEndsWithACrashedApp(t *testing.T) {
 	addr := freeAddress(t)
 	app := exec.Command(os.Args[0])
 	app.Env = append(os.Environ(), fakeAppEnv+"="+addr)
+	app.Stderr = os.Stderr
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
