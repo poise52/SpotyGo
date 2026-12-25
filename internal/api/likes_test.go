@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"spotygo/internal/domain"
+	"spotygo/internal/storage"
 )
 
 type likedStub struct {
@@ -176,5 +180,98 @@ func TestHugeLibraryIsCheckedTrackByTrack(t *testing.T) {
 		if pages, contains := stub.spent(); pages != 1 || contains != 2 {
 			t.Fatalf("spent %d pages and %d checks, want one of each track", pages, contains)
 		}
+	})
+}
+
+func (s *likedStub) unlike(uri string) {
+	s.mu.Lock()
+	s.liked = slices.DeleteFunc(slices.Clone(s.liked), func(known string) bool { return known == uri })
+	s.mu.Unlock()
+}
+
+func TestUnlikeWhileTheListLoadsKeepsItTrue(t *testing.T) {
+	for name, unlike := range map[string]func(*testing.T, *Client, *likedStub){
+		"here": func(t *testing.T, c *Client, _ *likedStub) {
+			if err := c.SetLiked(t.Context(), "spotify:track:t3", false); err != nil {
+				t.Error(err)
+			}
+		},
+		"on another device": func(_ *testing.T, _ *Client, stub *likedStub) { stub.unlike("spotify:track:t3") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				stub := &likedStub{liked: trackURIs(220)}
+				c := newFakeClient(func(r *http.Request) (*http.Response, error) {
+					if r.Method == http.MethodDelete {
+						stub.unlike(r.URL.Query().Get("uris"))
+					}
+					return stub.answer(r)
+				})
+				time.AfterFunc(110*time.Millisecond, func() { unlike(t, c, stub) })
+				rest := map[string]bool{"spotify:track:t99": true, "spotify:track:t100": true, "spotify:track:t101": true, "spotify:track:t219": true}
+				expectLiked(t, c, rest)
+
+				time.Sleep(2 * likedStateMaxAge)
+				rest["spotify:track:t3"] = false
+				expectLiked(t, c, rest)
+				restarted := newFakeClient(stub.answer)
+				restarted.store = c.store
+				expectLiked(t, restarted, rest)
+			})
+		})
+	}
+}
+
+func TestLatePageDoesNotReturnTheLike(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stub := &likedStub{liked: trackURIs(3)}
+		c := newFakeClient(func(r *http.Request) (*http.Response, error) {
+			answer, err := stub.answer(r)
+			if r.Method == http.MethodGet {
+				time.Sleep(time.Second)
+			}
+			return answer, err
+		})
+		go func() { _, _ = c.GetLikedTracks(t.Context(), 0, 50) }()
+		time.Sleep(100 * time.Millisecond)
+		if err := c.SetLiked(t.Context(), "spotify:track:t1", false); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Second)
+		known, _ := c.recallLiked([]string{"spotify:track:t0", "spotify:track:t1"})
+		if !known["spotify:track:t0"] || known["spotify:track:t1"] {
+			t.Fatalf("a page asked before the unlike overruled it: %v", known)
+		}
+	})
+}
+
+func TestLikesOfThePreviousUserAreForgotten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow := &likedStub{liked: trackURIs(1)}
+		auth := NewAuthClient(slog.New(slog.DiscardHandler), &memoryStore{}, nil)
+		c := NewClient(slog.New(slog.DiscardHandler), auth, newMemoryLibrary())
+		c.httpClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.Header.Get("Authorization") == "Bearer second" {
+				return (&likedStub{}).answer(r)
+			}
+			answer, err := slow.answer(r)
+			time.Sleep(5 * time.Second)
+			return answer, err
+		})}
+		auth.Observe(func(domain.AuthStatus) { c.ResetSession() })
+		signIn := func(user string) {
+			auth.openSession(storage.OAuthToken{ClientID: "cid", AccessToken: user, UserID: user, ExpiresAt: time.Now().Add(time.Hour).Unix()})
+		}
+
+		signIn("first")
+		go func() { _, _ = c.GetLikedTracks(t.Context(), 0, 50) }()
+		go func() { _, _ = c.GetLikedStates(t.Context(), []string{"spotify:track:t0"}) }()
+		time.Sleep(time.Second)
+		if err := auth.Logout(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		signIn("second")
+		time.Sleep(10 * time.Second)
+		expectLiked(t, c, map[string]bool{"spotify:track:t0": false})
 	})
 }

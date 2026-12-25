@@ -264,3 +264,64 @@ func TestDoJSONRefreshesTokenOnceAfter401(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitingRequestsShareOneRefresh(t *testing.T) {
+	var refreshes atomic.Int32
+	release := make(chan struct{})
+	client := newSessionClient(t, &memoryStore{}, func(w http.ResponseWriter, _ *http.Request) {
+		refreshes.Add(1)
+		<-release
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	client.openSession(expiredToken())
+
+	results := make(chan error, 8)
+	for range cap(results) {
+		go func() {
+			_, err := client.AccessToken(context.Background())
+			results <- err
+		}()
+	}
+	impatient, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := client.AccessToken(impatient); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a cancelled request must not wait for the refresh: %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	for range cap(results) {
+		if err := <-results; err == nil || errors.Is(err, domain.ErrNotAuthenticated) {
+			t.Fatalf("expected the server failure, got %v", err)
+		}
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("%d refreshes for requests that waited together", got)
+	}
+	if !client.AuthStatus().Authenticated {
+		t.Fatal("a server failure signed the user out")
+	}
+}
+
+func TestNewSessionDoesNotWaitForTheOldRefresh(t *testing.T) {
+	started, release := make(chan struct{}, 2), make(chan struct{})
+	client := newSessionClient(t, &memoryStore{}, func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		if r.FormValue("refresh_token") == "refresh-1" {
+			<-release
+		}
+		respondToken(w)
+	})
+	defer close(release)
+	client.openSession(expiredToken())
+	go func() { _, _ = client.AccessToken(context.Background()) }()
+	<-started
+
+	fresh := expiredToken()
+	fresh.RefreshToken = "refresh-second"
+	client.openSession(fresh)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if token, err := client.AccessToken(ctx); err != nil || token != "new" {
+		t.Fatalf("the new session is held by the old one: %q, %v", token, err)
+	}
+}

@@ -12,6 +12,13 @@ import (
 
 const tokenExpiryMargin = 60
 
+type tokenRefresh struct {
+	session     uint64
+	done        chan struct{}
+	accessToken string
+	err         error
+}
+
 type tokenStore interface {
 	Load() (storage.OAuthToken, error)
 	Save(token storage.OAuthToken) error
@@ -94,30 +101,50 @@ func (a *AuthClient) AccessToken(ctx context.Context) (string, error) {
 }
 
 func (a *AuthClient) RefreshAccessToken(ctx context.Context, rejected string) (string, error) {
-	a.refreshMu.Lock()
-	defer a.refreshMu.Unlock()
-
 	a.mu.Lock()
-	current, session := a.token, a.session
+	if isFresh(a.token) && a.token.AccessToken != rejected {
+		defer a.mu.Unlock()
+		return a.token.AccessToken, nil
+	}
+	current := a.refresh
+	if current == nil || current.session != a.session {
+		current = &tokenRefresh{session: a.session, done: make(chan struct{})}
+		a.refresh = current
+		go a.completeRefresh(current, a.token)
+	}
 	a.mu.Unlock()
 
-	if isFresh(current) && current.AccessToken != rejected {
-		return current.AccessToken, nil
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-current.done:
+		return current.accessToken, current.err
 	}
-	if current.RefreshToken == "" || current.ClientID == "" {
-		a.expireSession(session)
+}
+
+func (a *AuthClient) completeRefresh(current *tokenRefresh, known storage.OAuthToken) {
+	defer close(current.done)
+	current.accessToken, current.err = a.renewToken(current.session, known)
+	if errors.Is(current.err, domain.ErrNotAuthenticated) {
+		a.expireSession(current.session)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.refresh == current {
+		a.refresh = nil
+	}
+}
+
+func (a *AuthClient) renewToken(session uint64, known storage.OAuthToken) (string, error) {
+	if known.RefreshToken == "" || known.ClientID == "" {
 		return "", domain.ErrNotAuthenticated
 	}
-
-	tok, err := a.exchangeToken(context.WithoutCancel(ctx), url.Values{
+	tok, err := a.exchangeToken(context.Background(), url.Values{
 		"grant_type":    {"refresh_token"},
-		"refresh_token": {current.RefreshToken},
-		"client_id":     {current.ClientID},
+		"refresh_token": {known.RefreshToken},
+		"client_id":     {known.ClientID},
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrNotAuthenticated) {
-			a.expireSession(session)
-		}
 		return "", err
 	}
 

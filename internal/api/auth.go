@@ -41,9 +41,9 @@ type AuthClient struct {
 	retryDelay time.Duration
 
 	mu              sync.Mutex
-	refreshMu       sync.Mutex
 	token           storage.OAuthToken
 	session         uint64
+	refresh         *tokenRefresh
 	unsaved         bool
 	stopRetry       context.CancelFunc
 	observer        func(domain.AuthStatus)

@@ -85,11 +85,15 @@ type Client struct {
 	baseURL    string
 	previewURL string
 	previews   sync.Map
+	lookups    *lookups
+	saveMu     sync.Mutex
 
 	mu        sync.RWMutex
 	imageSize string
 
 	likedMu    sync.RWMutex
+	likedClock uint64
+	likedReset uint64
 	likedCache map[string]likedState
 	likedIndex *likedIndex
 	likedCheck chan struct{}
@@ -104,6 +108,7 @@ func NewClient(log *slog.Logger, auth domain.AuthProvider, store libraryStore) *
 		auth:       auth,
 		httpClient: newHTTPClient(),
 		throttle:   newThrottle(),
+		lookups:    newLookups(),
 		baseURL:    spotifyWebAPIBase,
 		previewURL: spotifyOEmbedURL,
 		imageSize:  "medium",
@@ -129,9 +134,12 @@ func (c *Client) SetImageSize(size string) {
 
 func (c *Client) ResetSession() {
 	c.likedMu.Lock()
+	c.likedClock++
+	c.likedReset = c.likedClock
 	clear(c.likedCache)
 	c.likedIndex = nil
 	c.likedMu.Unlock()
+	c.lookups.reset()
 	c.throttle.reset()
 }
 

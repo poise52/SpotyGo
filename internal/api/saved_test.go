@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"spotygo/internal/domain"
 )
@@ -69,5 +72,47 @@ func TestSavedLibraryIsShownWhenSpotifyRefuses(t *testing.T) {
 	refused.auth = &fakeAuth{token: "test-token", status: domain.AuthStatus{Authenticated: true, Username: "other"}}
 	if albums, err := refused.GetLibraryAlbums(t.Context(), 0, 50); err == nil {
 		t.Fatalf("albums of another account leaked: %v", albums)
+	}
+}
+
+type slowLibrary struct {
+	*memoryLibrary
+	saving func()
+}
+
+func (s *slowLibrary) Save(name string, value any) error {
+	s.saving()
+	return s.memoryLibrary.Save(name, value)
+}
+
+func TestLogoutDuringSaveLeavesNothing(t *testing.T) {
+	auth := NewAuthClient(slog.New(slog.DiscardHandler), &memoryStore{}, nil)
+	library, signedOut := newMemoryLibrary(), make(chan error, 1)
+	c := NewClient(slog.New(slog.DiscardHandler), auth, &slowLibrary{memoryLibrary: library, saving: func() {
+		go func() { signedOut <- auth.Logout(context.Background()) }()
+		for auth.AuthStatus().Authenticated {
+			time.Sleep(time.Millisecond)
+		}
+	}})
+	c.httpClient = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return reply(http.StatusOK, `{"items":[{"id":"private","uri":"spotify:playlist:private","name":"Private"}]}`, ""), nil
+	})}
+	auth.Observe(func(status domain.AuthStatus) {
+		if status.Authenticated {
+			return
+		}
+		if err := c.ForgetLibrary(); err != nil {
+			t.Error(err)
+		}
+	})
+	token := expiredToken()
+	token.ExpiresAt = time.Now().Add(time.Hour).Unix()
+	auth.openSession(token)
+
+	if _, err := c.GetPlaylists(t.Context(), 0, 50); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-signedOut; err != nil || len(library.items) != 0 {
+		t.Fatalf("%d saved lists outlived the session: %v", len(library.items), err)
 	}
 }

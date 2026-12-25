@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 
 	"spotygo/internal/domain"
 )
@@ -156,6 +155,7 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 		offset = 0
 	}
 
+	asked := c.tickLikes()
 	resp, err := c.savedTracks(ctx, offset, limit)
 	if err != nil {
 		return domain.TrackPage{}, err
@@ -172,7 +172,7 @@ func (c *Client) GetLikedTracks(ctx context.Context, offset, limit int) (domain.
 	}
 
 	for _, track := range items {
-		c.rememberLiked(track.URI, true)
+		c.rememberLiked(asked, track.URI, true)
 	}
 
 	return domain.TrackPage{
@@ -253,8 +253,8 @@ func (c *Client) GetArtist(ctx context.Context, artistURI string) (domain.Artist
 		return domain.Artist{}, domain.ErrInvalidURI
 	}
 
-	var resp spArtist
-	if err := c.doJSON(ctx, http.MethodGet, "/artists/"+url.PathEscape(id), nil, &resp); err != nil {
+	resp, err := lookUp[spArtist](ctx, c, "/artists/"+url.PathEscape(id))
+	if err != nil {
 		return domain.Artist{}, err
 	}
 	return mapWebArtist(resp, c.currentImageSize()), nil
@@ -269,9 +269,9 @@ func (c *Client) GetArtistAlbums(ctx context.Context, artistURI string, limit in
 		limit = 10
 	}
 
-	var resp artistAlbumsResp
 	endpoint := fmt.Sprintf("/artists/%s/albums?include_groups=album,single&limit=%d", url.PathEscape(id), limit)
-	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &resp); err != nil {
+	resp, err := lookUp[artistAlbumsResp](ctx, c, endpoint)
+	if err != nil {
 		return nil, err
 	}
 
@@ -302,8 +302,8 @@ func (c *Client) GetAlbumTracks(ctx context.Context, albumURI string, offset, li
 		offset = 0
 	}
 
-	var full albumFullResp
-	if err := c.doJSON(ctx, http.MethodGet, "/albums/"+url.PathEscape(id), nil, &full); err != nil {
+	full, err := lookUp[albumFullResp](ctx, c, "/albums/"+url.PathEscape(id))
+	if err != nil {
 		return domain.TrackPage{}, err
 	}
 
@@ -334,157 +334,6 @@ func (c *Client) GetAlbumTracks(ctx context.Context, albumURI string, offset, li
 
 	return domain.TrackPage{
 		Items:  items,
-		Total:  total,
-		Offset: offset,
-		Limit:  limit,
-	}, nil
-}
-
-func (c *Client) GetArtistTracks(ctx context.Context, artistURI string, offset, limit int) (domain.TrackPage, error) {
-	artistID := extractID(artistURI)
-	if artistID == "" {
-		return domain.TrackPage{}, domain.ErrInvalidURI
-	}
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
-	if offset < 0 {
-		offset = 0
-	}
-
-	var (
-		wg        sync.WaitGroup
-		artist    domain.Artist
-		artistErr error
-		albums    []domain.Album
-		albumsErr error
-	)
-
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		artist, artistErr = c.GetArtist(ctx, artistID)
-	}()
-	go func() {
-		defer wg.Done()
-		albums, albumsErr = c.GetArtistAlbums(ctx, artistID, 10)
-	}()
-	wg.Wait()
-
-	if artistErr != nil && albumsErr != nil {
-		return domain.TrackPage{}, artistErr
-	}
-
-	imgSize := c.currentImageSize()
-	primarySearch := make([]domain.Track, 0, 10)
-	secondarySearch := make([]domain.Track, 0, 10)
-	albumTracks := make([]domain.Track, 0, 40)
-
-	var fetchWG sync.WaitGroup
-	if name := strings.TrimSpace(artist.Name); name != "" {
-		fetchWG.Add(1)
-		go func() {
-			defer fetchWG.Done()
-			var searchResp searchAPIResp
-			query := fmt.Sprintf("artist:\"%s\"", name)
-			endpoint := "/search?q=" + url.QueryEscape(query) + "&type=track&limit=10"
-			if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &searchResp); err != nil {
-				return
-			}
-			for _, raw := range searchResp.Tracks.Items {
-				if raw.IsLocal || !strings.HasPrefix(raw.URI, trackURIPrefix) {
-					continue
-				}
-				track := mapWebTrack(raw, nil, imgSize)
-				matched := false
-				for _, a := range track.Artists {
-					if a.ID == artistID {
-						matched = true
-						break
-					}
-				}
-				if matched {
-					primarySearch = append(primarySearch, track)
-				} else {
-					secondarySearch = append(secondarySearch, track)
-				}
-			}
-		}()
-	}
-
-	maxAlbums := min(4, len(albums))
-	if maxAlbums > 0 {
-		albumBuckets := make([][]domain.Track, maxAlbums)
-		var albumWG sync.WaitGroup
-		sem := make(chan struct{}, 2)
-		for i := 0; i < maxAlbums; i++ {
-			albumMeta := albums[i]
-			if albumMeta.ID == "" {
-				continue
-			}
-			albumWG.Add(1)
-			go func(idx int, meta domain.Album) {
-				defer albumWG.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-
-				var page albumTracksResp
-				endpoint := fmt.Sprintf("/albums/%s/tracks?limit=10", url.PathEscape(meta.ID))
-				if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, &page); err != nil {
-					return
-				}
-				bucket := make([]domain.Track, 0, len(page.Items))
-				for _, raw := range page.Items {
-					if raw.IsLocal || !strings.HasPrefix(raw.URI, trackURIPrefix) {
-						continue
-					}
-					bucket = append(bucket, mapWebTrack(raw, &meta, imgSize))
-				}
-				albumBuckets[idx] = bucket
-			}(i, albumMeta)
-		}
-		albumWG.Wait()
-		for _, bucket := range albumBuckets {
-			albumTracks = append(albumTracks, bucket...)
-		}
-	}
-
-	fetchWG.Wait()
-
-	seenURI := make(map[string]struct{}, 60)
-	seenName := make(map[string]struct{}, 60)
-	merged := make([]domain.Track, 0, 60)
-	appendUnique := func(tracks []domain.Track) {
-		for _, t := range tracks {
-			if t.URI == "" {
-				continue
-			}
-			if _, ok := seenURI[t.URI]; ok {
-				continue
-			}
-			normName := strings.ToLower(strings.TrimSpace(t.Name))
-			if normName != "" {
-				if _, ok := seenName[normName]; ok {
-					continue
-				}
-				seenName[normName] = struct{}{}
-			}
-			seenURI[t.URI] = struct{}{}
-			merged = append(merged, t)
-		}
-	}
-
-	appendUnique(primarySearch)
-	appendUnique(albumTracks)
-	appendUnique(secondarySearch)
-
-	total := len(merged)
-	if offset >= total {
-		return domain.TrackPage{Items: []domain.Track{}, Total: total, Offset: offset, Limit: limit}, nil
-	}
-	end := min(offset+limit, total)
-	return domain.TrackPage{
-		Items:  merged[offset:end],
 		Total:  total,
 		Offset: offset,
 		Limit:  limit,

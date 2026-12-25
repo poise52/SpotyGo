@@ -19,6 +19,7 @@ type likedIndex struct {
 	uris      map[string]struct{}
 	hidden    int
 	oversized bool
+	shifted   bool
 	checkedAt time.Time
 }
 
@@ -52,14 +53,26 @@ func (i *likedIndex) mergedWith(known *likedIndex) *likedIndex {
 	return merged
 }
 
+func (i *likedIndex) set(uri string, liked bool) {
+	if liked {
+		i.uris[uri] = struct{}{}
+	} else {
+		delete(i.uris, uri)
+	}
+}
+
 func (c *Client) syncLikedIndex(ctx context.Context) (*likedIndex, error) {
 	known := c.recallLikedIndex()
 	if known != nil && time.Since(known.checkedAt) < likedStateMaxAge {
 		return known, nil
 	}
 
-	owner := c.owner()
-	fresh, err := c.fetchLikedIndex(ctx, known)
+	owner, asked := c.owner(), c.tickLikes()
+	base := known
+	if known != nil && known.shifted {
+		base = nil
+	}
+	fresh, err := c.fetchLikedIndex(ctx, base)
 	if err != nil {
 		if known == nil || ctx.Err() != nil {
 			return nil, err
@@ -69,18 +82,38 @@ func (c *Client) syncLikedIndex(ctx context.Context) (*likedIndex, error) {
 	}
 
 	fresh.checkedAt = time.Now()
-	if owner != c.owner() {
-		return fresh, nil
+	if c.keepLikedIndex(asked, fresh) {
+		c.saveLikedIndex(owner)
 	}
-	c.likedMu.Lock()
-	c.likedIndex = fresh
-	c.likedMu.Unlock()
-	c.saveLikedIndex(owner, fresh)
 	return fresh, nil
 }
 
-func (c *Client) editLikedIndex(uri string, liked bool) {
+func (c *Client) keepLikedIndex(asked uint64, fresh *likedIndex) bool {
 	c.likedMu.Lock()
+	defer c.likedMu.Unlock()
+	if asked < c.likedReset {
+		return false
+	}
+	if !fresh.oversized {
+		for uri, state := range c.likedCache {
+			if state.editedAt > asked {
+				fresh.set(uri, state.liked)
+			}
+		}
+	}
+	c.likedIndex = fresh
+	return true
+}
+
+func (c *Client) editLiked(session uint64, uri string, liked bool) {
+	owner := c.owner()
+	c.likedMu.Lock()
+	if session < c.likedReset {
+		c.likedMu.Unlock()
+		return
+	}
+	c.likedClock++
+	c.likedCache[uri] = likedState{liked: liked, checkedAt: time.Now(), editedAt: c.likedClock}
 	index := c.likedIndex
 	if index == nil || index.oversized {
 		c.likedMu.Unlock()
@@ -88,18 +121,17 @@ func (c *Client) editLikedIndex(uri string, liked bool) {
 	}
 	edited := *index
 	edited.uris = maps.Clone(index.uris)
-	if liked {
-		edited.uris[uri] = struct{}{}
-	} else {
-		delete(edited.uris, uri)
-	}
+	edited.set(uri, liked)
 	c.likedIndex = &edited
 	c.likedMu.Unlock()
-	c.saveLikedIndex(c.owner(), &edited)
+	c.saveLikedIndex(owner)
 }
 
-func (c *Client) saveLikedIndex(owner string, index *likedIndex) {
-	if index.oversized {
+func (c *Client) saveLikedIndex(owner string) {
+	c.likedMu.RLock()
+	index := c.likedIndex
+	c.likedMu.RUnlock()
+	if index == nil || index.oversized || index.shifted {
 		return
 	}
 	saveCopy(c, owner, likedIndexName, savedLikedIndex{URIs: slices.Sorted(maps.Keys(index.uris)), Hidden: index.hidden})
@@ -125,7 +157,7 @@ func (c *Client) recallLikedIndex() *likedIndex {
 }
 
 func (c *Client) fetchLikedIndex(ctx context.Context, known *likedIndex) (*likedIndex, error) {
-	index := &likedIndex{uris: make(map[string]struct{})}
+	index, total := &likedIndex{uris: make(map[string]struct{})}, -1
 	for offset := 0; ; offset += likedPageSize {
 		page, err := c.savedTracks(ctx, offset, likedPageSize)
 		if err != nil {
@@ -135,6 +167,15 @@ func (c *Client) fetchLikedIndex(ctx context.Context, known *likedIndex) (*liked
 			return &likedIndex{oversized: true}, nil
 		}
 		index.add(page)
+		if total >= 0 && page.Total != total {
+			index.shifted, known = true, nil
+		}
+		lost := total - page.Total
+		total = page.Total
+		if lost > 0 {
+			offset = max(0, offset-lost) - likedPageSize
+			continue
+		}
 		if known != nil && index.extends(known) {
 			if merged := index.mergedWith(known); merged.size() == page.Total {
 				return merged, nil

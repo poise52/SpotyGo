@@ -20,6 +20,8 @@ type savedCopy[T any] struct {
 }
 
 func (c *Client) ForgetLibrary() error {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
 	return c.store.Clear()
 }
 
@@ -46,6 +48,8 @@ func withSavedCopy[T any](ctx context.Context, c *Client, name string, fetch fun
 }
 
 func saveCopy[T any](c *Client, owner, name string, value T) {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
 	if owner == "" || owner != c.owner() {
 		return
 	}

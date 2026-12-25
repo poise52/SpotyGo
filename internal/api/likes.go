@@ -19,6 +19,7 @@ const (
 type likedState struct {
 	liked     bool
 	checkedAt time.Time
+	editedAt  uint64
 }
 
 func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]bool, error) {
@@ -51,13 +52,14 @@ func (c *Client) GetLikedStates(ctx context.Context, uris []string) (map[string]
 
 func (c *Client) checkLiked(ctx context.Context, uris []string, result map[string]bool) error {
 	for batch := range slices.Chunk(uris, likedBatchSize) {
+		asked := c.tickLikes()
 		flags, err := c.fetchLiked(ctx, batch)
 		if err != nil {
 			return err
 		}
 		for i, uri := range batch[:min(len(batch), len(flags))] {
 			result[uri] = flags[i]
-			c.rememberLiked(uri, flags[i])
+			c.rememberLiked(asked, uri, flags[i])
 		}
 	}
 	return nil
@@ -85,10 +87,21 @@ func (c *Client) recallLiked(uris []string) (map[string]bool, []string) {
 	return known, unknown
 }
 
-func (c *Client) rememberLiked(uri string, liked bool) {
+func (c *Client) tickLikes() uint64 {
 	c.likedMu.Lock()
-	c.likedCache[uri] = likedState{liked: liked, checkedAt: time.Now()}
-	c.likedMu.Unlock()
+	defer c.likedMu.Unlock()
+	c.likedClock++
+	return c.likedClock
+}
+
+func (c *Client) rememberLiked(asked uint64, uri string, liked bool) {
+	c.likedMu.Lock()
+	defer c.likedMu.Unlock()
+	known := c.likedCache[uri]
+	if asked < c.likedReset || asked < known.editedAt {
+		return
+	}
+	c.likedCache[uri] = likedState{liked: liked, checkedAt: time.Now(), editedAt: known.editedAt}
 }
 
 func (c *Client) fetchLiked(ctx context.Context, uris []string) ([]bool, error) {
@@ -120,6 +133,7 @@ func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
 		method = http.MethodPut
 	}
 
+	session := c.tickLikes()
 	err := c.doJSON(ctx, method, "/me/library?uris="+url.QueryEscape(trimmed), nil, nil)
 	if isHTTPStatus(err, http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound) {
 		err = c.doJSON(ctx, method, "/me/tracks?ids="+url.QueryEscape(id), nil, nil)
@@ -127,7 +141,6 @@ func (c *Client) SetLiked(ctx context.Context, uri string, liked bool) error {
 	if err != nil {
 		return err
 	}
-	c.rememberLiked(trimmed, liked)
-	c.editLikedIndex(trimmed, liked)
+	c.editLiked(session, trimmed, liked)
 	return nil
 }
