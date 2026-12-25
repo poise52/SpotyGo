@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 
 	"spotygo/internal/domain"
 )
@@ -29,11 +31,18 @@ func (s *AuthService) LoginPKCE(ctx context.Context, clientID string) (domain.Au
 	return s.auth.LoginPKCE(ctx, clientID)
 }
 
-func (s *AuthService) OpenExternalURL(url string) error {
-	if s.openURL == nil || url == "" {
+func (s *AuthService) OpenExternalURL(link string) error {
+	if s.openURL == nil {
 		return errors.New("url opener is not configured")
 	}
-	return s.openURL(url)
+	parsed, err := url.Parse(link)
+	if err != nil {
+		return fmt.Errorf("open external link: %w", err)
+	}
+	if (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return errors.New("only web links can be opened")
+	}
+	return s.openURL(parsed.String())
 }
 
 func (s *AuthService) Logout(ctx context.Context) error {

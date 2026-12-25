@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -219,6 +220,61 @@ func TestLoginSurvivesRefusedProfile(t *testing.T) {
 				time.Sleep(5 * time.Millisecond)
 			}
 		})
+	}
+}
+
+func TestOldLoginTabDoesNotBreakTheNewLogin(t *testing.T) {
+	client := newSessionClient(t, &memoryStore{}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			respondToken(w)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"me","display_name":"Me"}`)
+	})
+	client.Configure("cid", freePort(t))
+	pages := make(chan string, 4)
+	client.SetURLOpener(func(authURL string) error {
+		parsed, err := url.Parse(authURL)
+		if err != nil {
+			return err
+		}
+		go func() {
+			callback := parsed.Query().Get("redirect_uri")
+			for _, query := range []string{"?code=old&state=old", "?error=access_denied&state=old", "?state=" + parsed.Query().Get("state"), ""} {
+				resp, err := http.Get(callback + query)
+				if err != nil {
+					pages <- err.Error()
+					continue
+				}
+				page, _ := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				pages <- string(page)
+			}
+			_ = approveLogin(authURL)
+		}()
+		return nil
+	})
+
+	status, err := client.LoginPKCE(t.Context(), "")
+	if err != nil || status.DisplayName != "Me" {
+		t.Fatalf("LoginPKCE() = %+v, %v", status, err)
+	}
+	for range cap(pages) {
+		if page := <-pages; !strings.Contains(page, loginOutdated) {
+			t.Fatalf("the old tab shows %s", page)
+		}
+	}
+}
+
+func TestRefusedLoginIsExplained(t *testing.T) {
+	answers := make(chan pkceCallback, 1)
+	page := httptest.NewRecorder()
+	loginCallbackHandler("state", answers)(page, httptest.NewRequest(http.MethodGet, "/callback?state=state&error=%3Cb%3Edenied", nil))
+	if answer := <-answers; answer.err != "<b>denied" {
+		t.Fatalf("unexpected answer: %+v", answer)
+	}
+	if body := page.Body.String(); !strings.Contains(body, loginRefused+"&lt;b&gt;denied") {
+		t.Fatalf("unexpected page: %s", body)
 	}
 }
 

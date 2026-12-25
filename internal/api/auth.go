@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"net"
@@ -60,12 +59,6 @@ type tokenResponse struct {
 	ExpiresIn        int64  `json:"expires_in"`
 	Error            string `json:"error"`
 	ErrorDescription string `json:"error_description"`
-}
-
-type pkceCallback struct {
-	code  string
-	state string
-	err   string
 }
 
 func NewAuthClient(log *slog.Logger, store tokenStore, bus domain.EventBus) *AuthClient {
@@ -143,24 +136,7 @@ func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.Aut
 
 	callbackCh := make(chan pkceCallback, 1)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		cb := pkceCallback{
-			code:  q.Get("code"),
-			state: q.Get("state"),
-			err:   q.Get("error"),
-		}
-		select {
-		case callbackCh <- cb:
-		default:
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if cb.err != "" {
-			_, _ = fmt.Fprintf(w, "<!doctype html><html><body style=\"background:#121214;color:#f4f4f5;font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0\"><div><h2>SpotyGo</h2><p>Authorization failed: %s</p></div></body></html>", html.EscapeString(cb.err))
-			return
-		}
-		_, _ = io.WriteString(w, "<!doctype html><html><body style=\"background:#121214;color:#f4f4f5;font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h2 style=\"color:#1db954\">SpotyGo</h2><p>Signed in. You can close this tab.</p></div></body></html>")
-	})
+	mux.HandleFunc("/callback", loginCallbackHandler(state, callbackCh))
 
 	srv := &http.Server{Handler: mux}
 	go func() {
@@ -199,9 +175,6 @@ func (a *AuthClient) LoginPKCE(ctx context.Context, clientID string) (domain.Aut
 
 	if cb.err != "" {
 		return domain.AuthStatus{}, fmt.Errorf("spotify authorization denied: %s", cb.err)
-	}
-	if cb.state != state || cb.code == "" {
-		return domain.AuthStatus{}, errors.New("invalid oauth callback state or code")
 	}
 
 	tok, err := a.exchangeToken(waitCtx, url.Values{

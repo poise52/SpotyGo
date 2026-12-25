@@ -18,7 +18,9 @@ func TestLinksOpenThroughTheSystem(t *testing.T) {
 		t.Fatalf("opened %q, %v", opened, err)
 	}
 	opened = ""
-	if service.OpenExternalURL("") == nil || opened != "" {
-		t.Fatal("an empty link was opened")
+	for _, link := range []string{"", "file:///etc/passwd", "javascript:alert(1)", "spotify:track:a", "https:", "/Applications", "ht tp://a", "-a"} {
+		if service.OpenExternalURL(link) == nil || opened != "" {
+			t.Fatalf("%q was opened", link)
+		}
 	}
 }
