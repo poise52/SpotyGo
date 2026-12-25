@@ -2,6 +2,7 @@ package soloist
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -163,8 +164,15 @@ func (e *Engine) Deactivate(ctx context.Context) error {
 	e.isActive = false
 	e.state.IsJam = false
 	e.state.Status = domain.StatusStopped
+	e.state.Track = nil
+	e.state.Queue, e.state.Previous = nil, nil
+	e.state.ContextURI = ""
+	e.state.PositionMs, e.state.DurationMs = 0, 0
 	e.mu.Unlock()
 	e.notify(false)
+	if errors.Is(err, domain.ErrEngineOffline) {
+		return nil
+	}
 	return err
 }
 
@@ -228,7 +236,12 @@ func (e *Engine) sendCommand(ctx context.Context, payload map[string]any) error 
 
 	e.writeMu.Lock()
 	defer e.writeMu.Unlock()
-	return wsjson.Write(ctx, conn, payload)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
+	defer cancel()
+	return wsjson.Write(writeCtx, conn, payload)
 }
 
 func (e *Engine) requestSnapshot(ctx context.Context) {

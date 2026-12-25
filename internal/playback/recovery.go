@@ -51,8 +51,11 @@ func (i *interruption) matches(state domain.PlayerState) bool {
 }
 
 func (p *Player) resumeInterrupted(lost *interruption) {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(p.ctx)
+	if err != nil {
+		return
+	}
+	defer end()
 
 	p.mu.Lock()
 	ready, restoredMs := lost.matches(p.raw), p.raw.PositionMs
@@ -61,7 +64,7 @@ func (p *Player) resumeInterrupted(lost *interruption) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(p.ctx, commandTimeout)
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	if max(lost.positionMs-restoredMs, restoredMs-lost.positionMs) > positionTolerance.Milliseconds() {
 		if err := p.engine.Seek(ctx, lost.positionMs); err != nil {

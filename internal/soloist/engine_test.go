@@ -626,3 +626,41 @@ func TestStartedTrackLeavesTheQueueAtOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestDeactivateForgetsTheMusic(t *testing.T) {
+	eng, _, recvCh, _ := newConnectedTestEngine(t)
+	eng.mutate(func(state *domain.PlayerState) {
+		state.Track = &domain.Track{URI: "spotify:track:a", Name: "A"}
+		state.Queue = []domain.Track{{URI: "spotify:track:b"}}
+		state.ContextURI, state.DurationMs = "spotify:album:a", 1000
+	})
+	if err := eng.Deactivate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if cmd := waitCmd(t, recvCh); cmd["command"] != "deactivate" {
+		t.Fatalf("unexpected command %v", cmd)
+	}
+	if state := eng.State(); state.Track != nil || len(state.Queue) != 0 || state.ContextURI != "" || state.DurationMs != 0 {
+		t.Fatalf("the music is still there: %+v", state)
+	}
+	if err := newDetachedEngine().Deactivate(t.Context()); err != nil {
+		t.Fatalf("a stopped engine has nothing to deactivate: %v", err)
+	}
+}
+
+func TestCancelledCommandKeepsTheConnection(t *testing.T) {
+	eng, _, recvCh, _ := newConnectedTestEngine(t)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 20 {
+		if err := eng.Next(cancelled); !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected a cancelled command, got %v", err)
+		}
+	}
+	if err := eng.Pause(t.Context()); err != nil {
+		t.Fatalf("a cancelled command broke the connection: %v", err)
+	}
+	if cmd := waitCmd(t, recvCh); cmd["command"] != "pause" {
+		t.Fatalf("a cancelled command was sent: %v", cmd)
+	}
+}

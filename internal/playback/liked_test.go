@@ -57,11 +57,11 @@ func TestLikedTracksLoadAfterAnOutage(t *testing.T) {
 		if got := listSize(player); got != 100 {
 			t.Fatalf("%d tracks are loaded before the outage", got)
 		}
-		time.Sleep(2 * extendRetryMin)
+		time.Sleep(2 * retryMin)
 		if got := catalog.requests.Load(); got > 3 {
 			t.Fatalf("%d requests during the outage", got)
 		}
-		time.Sleep(extendRetryMax)
+		time.Sleep(retryMax)
 		synctest.Wait()
 		if got := listSize(player); got != 300 {
 			t.Fatalf("one outage left %d of 300 tracks", got)

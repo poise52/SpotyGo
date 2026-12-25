@@ -93,13 +93,14 @@ func (p *Player) armHandoffLocked() {
 		p.handoffTimer.Stop()
 		p.handoffTimer = nil
 	}
+	p.noticeStationSoundLocked()
 	switch {
 	case p.canHandOffLocked():
 		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-handoffLead), p.handOffDue)
 	case p.canReplaceHandedLocked():
 		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-replaceLead), p.replaceHanded)
 	case p.canContinueStationLocked():
-		p.handoffTimer = time.AfterFunc(max(0, p.remainingLocked()-stationLead), p.continueStation)
+		p.handoffTimer = time.AfterFunc(max(0, p.untilStationTurnLocked()), p.continueStation)
 	}
 }
 
@@ -124,11 +125,14 @@ func (p *Player) remainingLocked() time.Duration {
 }
 
 func (p *Player) handOffDue() {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(p.ctx)
+	if err != nil {
+		return
+	}
+	defer end()
 
 	p.mu.Lock()
-	if p.ctx.Err() != nil || !p.canHandOffLocked() {
+	if !p.canHandOffLocked() {
 		p.mu.Unlock()
 		return
 	}
@@ -146,7 +150,7 @@ func (p *Player) handOffDue() {
 	}
 	p.mu.Unlock()
 
-	if err := p.handOver(p.ctx, next); err != nil {
+	if err := p.handOver(ctx, next); err != nil {
 		p.log.Warn("hand over next track failed", "error", err)
 	}
 }
@@ -244,11 +248,14 @@ func (p *Player) canReplaceHandedLocked() bool {
 }
 
 func (p *Player) replaceHanded() {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(p.ctx)
+	if err != nil {
+		return
+	}
+	defer end()
 
 	p.mu.Lock()
-	if p.ctx.Err() != nil || !p.canReplaceHandedLocked() {
+	if !p.canReplaceHandedLocked() {
 		p.mu.Unlock()
 		return
 	}
@@ -259,7 +266,7 @@ func (p *Player) replaceHanded() {
 	}
 	p.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(p.ctx, stationDeadline)
+	ctx, cancel := context.WithTimeout(ctx, stationDeadline)
 	defer cancel()
 	if err := p.advance(ctx); err != nil {
 		p.log.Warn("replace handed track failed", "error", err)

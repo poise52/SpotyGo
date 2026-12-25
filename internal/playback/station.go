@@ -24,6 +24,9 @@ type station struct {
 	origin *domain.Track
 	seeds  []domain.Track
 	used   map[string]struct{}
+
+	retryDelay time.Duration
+	retryAt    time.Time
 }
 
 func newStation(uri string, load seedSource) *station {
@@ -35,6 +38,15 @@ func newRadio(uri string, load seedSource, origin domain.Track) *station {
 	radio.origin = &origin
 	radio.seeds = []domain.Track{origin}
 	return radio
+}
+
+func (s *station) stalled() bool { return s.retryDelay > 0 }
+
+func (s *station) recovered() { s.retryDelay, s.retryAt = 0, time.Time{} }
+
+func (s *station) postpone() {
+	s.retryDelay = min(max(retryMin, 2*s.retryDelay), retryMax)
+	s.retryAt = time.Now().Add(s.retryDelay)
 }
 
 func (s *station) nextSeed(ctx context.Context) (domain.Track, error) {
@@ -71,8 +83,11 @@ func (s *station) takeSeed() (domain.Track, bool) {
 }
 
 func (p *Player) PlayWave(ctx context.Context) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	return p.advanceStation(ctx, newStation(domain.WaveURI, p.waveSeeds))
 }
 
@@ -80,8 +95,11 @@ func (p *Player) PlayRadio(ctx context.Context, seed domain.Track) error {
 	if !strings.HasPrefix(seed.URI, trackURIPrefix) {
 		return domain.ErrInvalidURI
 	}
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 
 	uri := domain.TrackStationPrefix + strings.TrimPrefix(seed.URI, trackURIPrefix)
 	return p.advanceStation(ctx, newRadio(uri, p.similarSeeds(seed), seed))
@@ -92,8 +110,8 @@ func (p *Player) advanceStation(ctx context.Context, current *station) error {
 	if err != nil {
 		return err
 	}
-	if remote := p.remoteDevice(); remote != "" {
-		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{TrackURIs: []string{seed.URI}, DeviceID: remote})
+	if handled, err := p.playRemotely(ctx, domain.PlaybackRequest{TrackURIs: []string{seed.URI}}); handled {
+		return err
 	}
 	err = p.playNative(ctx, func() error {
 		if p.State().IsJam {
@@ -118,6 +136,7 @@ func (p *Player) advanceStation(ctx context.Context, current *station) error {
 }
 
 func (p *Player) enterStationLocked(current *station) {
+	current.recovered()
 	p.station = current
 	p.sourceStarted = time.Now()
 	p.publishLocked()
@@ -130,20 +149,39 @@ func (p *Player) stationExhaustedLocked() bool {
 }
 
 func (p *Player) canContinueStationLocked() bool {
-	return p.active && p.launch == nil && p.stationExhaustedLocked() && p.raw.DurationMs > 0 &&
-		p.raw.Status == domain.StatusPlaying && p.raw.Repeat != domain.RepeatTrack
+	if !p.active || p.launch != nil || !p.stationExhaustedLocked() || p.raw.Repeat == domain.RepeatTrack {
+		return false
+	}
+	return p.station.stalled() || p.raw.DurationMs > 0 && p.raw.Status == domain.StatusPlaying
+}
+
+func (p *Player) noticeStationSoundLocked() {
+	if p.station != nil && p.raw.Status == domain.StatusPlaying && p.remainingLocked() > stationLead+time.Second {
+		p.station.recovered()
+	}
+}
+
+func (p *Player) untilStationTurnLocked() time.Duration {
+	wait := time.Until(p.station.retryAt)
+	if p.raw.Status != domain.StatusPlaying {
+		return wait
+	}
+	return max(wait, p.remainingLocked()-stationLead)
 }
 
 func (p *Player) continueStation() {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(p.ctx)
+	if err != nil {
+		return
+	}
+	defer end()
 
 	p.mu.Lock()
-	if p.ctx.Err() != nil || !p.canContinueStationLocked() {
+	if !p.canContinueStationLocked() {
 		p.mu.Unlock()
 		return
 	}
-	if p.remainingLocked() > stationLead+time.Second {
+	if p.untilStationTurnLocked() > time.Second {
 		p.armHandoffLocked()
 		p.mu.Unlock()
 		return
@@ -151,10 +189,18 @@ func (p *Player) continueStation() {
 	current := p.station
 	p.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(p.ctx, stationDeadline)
+	turnCtx, cancel := context.WithTimeout(ctx, stationDeadline)
 	defer cancel()
-	if err := p.advanceStation(ctx, current); err != nil {
-		p.log.Warn("continue station failed", "station", current.uri, "error", err)
+	err = p.advanceStation(turnCtx, current)
+	if err == nil || ctx.Err() != nil || errors.Is(err, domain.ErrNotAuthenticated) {
+		return
+	}
+	p.log.Warn("continue station failed, will retry", "station", current.uri, "error", err)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.station == current {
+		current.postpone()
+		p.armHandoffLocked()
 	}
 }
 

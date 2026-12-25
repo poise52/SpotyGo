@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"spotygo/internal/domain"
@@ -83,4 +84,74 @@ func TestStationLocksShuffleAndRepeat(t *testing.T) {
 	if state := player.State(); !state.CanShuffle || !state.CanRepeat {
 		t.Fatalf("modes stayed locked after the wave: %+v", state)
 	}
+}
+
+func TestStationSurvivesAnOutage(t *testing.T) {
+	for name, end := range map[string]func(*fakeEngine){
+		"track is over": func(engine *fakeEngine) { engine.finishTrack() },
+		"track disappeared": func(engine *fakeEngine) {
+			engine.update(false, func() { engine.state.Track, engine.state.Status = nil, domain.StatusStopped })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				player, engine, catalog := stalledWave(t)
+				defer player.Close()
+				end(engine)
+				time.Sleep(3 * retryMin)
+				if calls := engine.took(); len(calls) != 0 {
+					t.Fatalf("nothing can play during the outage: %v", calls)
+				}
+				catalog.setErr(nil)
+				time.Sleep(retryMax)
+				synctest.Wait()
+				if state := player.State(); state.Status != domain.StatusPlaying || state.ContextURI != domain.WaveURI {
+					t.Fatalf("the wave stayed silent after the outage: %+v", state)
+				}
+			})
+		})
+	}
+}
+
+func TestStalledStationObeysTheListener(t *testing.T) {
+	for name, tc := range map[string]struct {
+		act   func(*testing.T, *Player, *fakeEngine)
+		plays bool
+	}{
+		"play starts the next track": {func(t *testing.T, player *Player, engine *fakeEngine) {
+			engine.finishTrack()
+			must(t, player.Toggle(t.Context()))
+		}, true},
+		"pause after rewinding stays": {func(_ *testing.T, _ *Player, engine *fakeEngine) {
+			moveTo(engine, 50_000)
+			time.Sleep(time.Second)
+			engine.update(false, func() { engine.state.Status = domain.StatusPaused })
+			time.Sleep(2 * retryMax)
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				player, engine, catalog := stalledWave(t)
+				defer player.Close()
+				catalog.setErr(nil)
+				tc.act(t, player, engine)
+				synctest.Wait()
+				if got := player.State().Status == domain.StatusPlaying; got != tc.plays {
+					t.Fatalf("playing %v, want %v", got, tc.plays)
+				}
+			})
+		})
+	}
+}
+
+func stalledWave(t *testing.T) (*Player, *fakeEngine, *fakeCatalog) {
+	t.Helper()
+	player, engine, catalog := newTestPlayer(t, true)
+	catalog.top = makeTracks(1)
+	must(t, player.PlayWave(t.Context()))
+	catalog.setErr(domain.ErrNetwork)
+	engine.took()
+	time.Sleep(200*time.Second - stationLead + time.Millisecond)
+	synctest.Wait()
+	return player, engine, catalog
 }

@@ -208,6 +208,18 @@ func (f *fakeEngine) State() domain.PlayerState {
 	return f.state
 }
 
+func (f *fakeEngine) Deactivate(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f.record("deactivate")
+	f.update(false, func() {
+		f.active = false
+		f.state = domain.PlayerState{Status: domain.StatusStopped, Repeat: domain.RepeatOff, DeviceName: f.state.DeviceName}
+	})
+	return nil
+}
+
 func (f *fakeEngine) Observe(observer func(domain.EngineUpdate)) { f.observer = observer }
 func (f *fakeEngine) Resume(context.Context) error               { f.record("resume"); return nil }
 func (f *fakeEngine) Pause(context.Context) error                { f.record("pause"); return nil }
@@ -216,7 +228,6 @@ func (f *fakeEngine) Prev(context.Context) error                 { f.record("pre
 func (f *fakeEngine) Seek(context.Context, int64) error          { f.record("seek"); return nil }
 func (f *fakeEngine) SetVolume(context.Context, int) error       { f.record("volume"); return nil }
 func (f *fakeEngine) RefreshQueue(context.Context) error         { return nil }
-func (f *fakeEngine) Deactivate(context.Context) error           { f.record("deactivate"); return nil }
 func (f *fakeEngine) Close() error                               { return nil }
 
 type fakeCatalog struct {
@@ -243,20 +254,40 @@ func (c *fakeCatalog) GetTracks(_ context.Context, ids []string) ([]domain.Track
 }
 
 func (c *fakeCatalog) GetContextTracks(_ context.Context, _ string, offset, limit int) (domain.TrackPage, error) {
+	if _, err := c.topTracks(); err != nil {
+		return domain.TrackPage{}, err
+	}
 	end := min(offset+limit, len(c.liked))
 	return domain.TrackPage{Items: c.liked[min(offset, end):end], Total: len(c.liked), Offset: offset, Limit: limit}, nil
 }
 
+func (c *fakeCatalog) setErr(err error) {
+	c.mu.Lock()
+	c.err = err
+	c.mu.Unlock()
+}
+
+func (c *fakeCatalog) topTracks() ([]domain.Track, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return nil, c.err
+	}
+	return slices.Clone(c.top), nil
+}
+
 func (c *fakeCatalog) GetTopTracks(context.Context, int) ([]domain.Track, error) {
-	return slices.Clone(c.top), c.err
+	return c.topTracks()
 }
 
 func (c *fakeCatalog) GetRecentlyPlayed(context.Context, int) ([]domain.Track, error) {
-	return nil, c.err
+	_, err := c.topTracks()
+	return nil, err
 }
 
 func (c *fakeCatalog) GetArtistTracks(context.Context, string, int, int) (domain.TrackPage, error) {
-	return domain.TrackPage{Items: slices.Clone(c.top)}, c.err
+	tracks, err := c.topTracks()
+	return domain.TrackPage{Items: tracks}, err
 }
 
 func (c *fakeCatalog) GetConnectDevices(context.Context) ([]domain.ConnectDevice, error) {

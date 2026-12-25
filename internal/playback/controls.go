@@ -20,18 +20,24 @@ const (
 )
 
 func (p *Player) PlayTrack(ctx context.Context, uri string) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 
-	if remote := p.remoteDevice(); remote != "" {
-		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{TrackURIs: []string{uri}, DeviceID: remote})
+	if handled, err := p.playRemotely(ctx, domain.PlaybackRequest{TrackURIs: []string{uri}}); handled {
+		return err
 	}
 	return p.playNative(ctx, func() error { return p.engine.Play(ctx, uri, "") })
 }
 
 func (p *Player) PlayContext(ctx context.Context, contextURI, trackURI string) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	return p.playContext(ctx, contextURI, trackURI)
 }
 
@@ -40,9 +46,8 @@ func (p *Player) playContext(ctx context.Context, contextURI, trackURI string) e
 	if supportsOffset(contextURI) {
 		request.OffsetURI = trackURI
 	}
-	if remote := p.remoteDevice(); remote != "" {
-		request.DeviceID = remote
-		return p.catalog.StartPlayback(ctx, request)
+	if handled, err := p.playRemotely(ctx, request); handled {
+		return err
 	}
 	return p.playNative(ctx, func() error {
 		if p.State().IsJam {
@@ -93,8 +98,11 @@ func (p *Player) restoreEngineModes(ctx context.Context) error {
 }
 
 func (p *Player) PlayTracks(ctx context.Context, tracks []domain.Track, startURI, sourceURI string) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	return p.playTracks(ctx, tracks, startURI, sourceURI)
 }
 
@@ -102,19 +110,16 @@ func (p *Player) playTracks(ctx context.Context, tracks []domain.Track, startURI
 	p.mu.Lock()
 	tracks, nextOffset := p.loadedTracksLocked(sourceURI, tracks)
 	list, err := newTrackList(sourceURI, tracks, startURI, p.view.Shuffle, p.view.Repeat == domain.RepeatContext, p.nextID)
-	jam, remote, repeatsContext := p.raw.IsJam, p.remoteID, p.raw.Repeat == domain.RepeatContext
+	jam, repeatsContext := p.raw.IsJam, p.raw.Repeat == domain.RepeatContext
 	p.mu.Unlock()
 	if err != nil {
 		return err
 	}
 
 	current := list.current().URI
-	if remote != "" {
-		return p.catalog.StartPlayback(ctx, domain.PlaybackRequest{
-			TrackURIs: windowAround(tracks, current),
-			OffsetURI: current,
-			DeviceID:  remote,
-		})
+	remote := domain.PlaybackRequest{TrackURIs: windowAround(tracks, current), OffsetURI: current}
+	if handled, err := p.playRemotely(ctx, remote); handled {
+		return err
 	}
 	if err := p.activate(ctx); err != nil {
 		return err
@@ -165,14 +170,14 @@ func (p *Player) extendLocked(list *trackList) {
 }
 
 func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
-	delay := extendRetryMin
+	delay := retryMin
 	for {
 		page, err := p.catalog.GetContextTracks(ctx, list.source, offset, upcomingLimit)
 		if errors.Is(err, domain.ErrNotAuthenticated) {
 			return
 		}
 		if err != nil {
-			if ctx.Err() == nil && delay == extendRetryMin {
+			if ctx.Err() == nil && delay == retryMin {
 				p.log.Warn("extend track list failed, will retry", "source", list.source, "error", err)
 			}
 			select {
@@ -180,10 +185,10 @@ func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
 				return
 			case <-time.After(delay):
 			}
-			delay = min(2*delay, extendRetryMax)
+			delay = min(2*delay, retryMax)
 			continue
 		}
-		delay = extendRetryMin
+		delay = retryMin
 		offset += page.Limit
 		finished := page.Limit <= 0 || offset >= page.Total
 
@@ -211,8 +216,11 @@ func (p *Player) extendList(ctx context.Context, list *trackList, offset int) {
 }
 
 func (p *Player) PlayQueued(ctx context.Context, track domain.Track) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	if err := p.wake(ctx); err != nil {
 		return err
 	}
@@ -399,11 +407,16 @@ func (p *Player) playListCurrent(ctx context.Context) error {
 }
 
 func (p *Player) Toggle(ctx context.Context) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 
 	p.mu.Lock()
 	idle, hasList := p.raw.Track == nil, p.list != nil
+	current := p.station
+	stalled := current != nil && current.stalled() && p.raw.Status != domain.StatusPlaying
 	queued, place := domain.Track{}, -1
 	if idle && !hasList && len(p.queue) > 0 {
 		queued, place = p.takeQueuedLocked(p.queue[0].QueueID)
@@ -411,6 +424,8 @@ func (p *Player) Toggle(ctx context.Context) error {
 	p.mu.Unlock()
 
 	switch {
+	case stalled:
+		return p.advanceStation(ctx, current)
 	case place >= 0:
 		return p.playFromQueue(ctx, queued, place)
 	case idle && hasList:
@@ -420,11 +435,15 @@ func (p *Player) Toggle(ctx context.Context) error {
 }
 
 func (p *Player) Stop(ctx context.Context) error {
+	p.mu.Lock()
+	p.endSession()
+	p.session, p.endSession = context.WithCancel(p.ctx)
+	p.mu.Unlock()
+
 	p.operations.Lock()
 	defer p.operations.Unlock()
 
 	p.mu.Lock()
-	active := p.active
 	p.dropSourceLocked()
 	p.queue = nil
 	p.history = nil
@@ -441,15 +460,15 @@ func (p *Player) Stop(ctx context.Context) error {
 	if err := p.sessions.Save(domain.PlaybackSession{}); err != nil {
 		p.log.Warn("clear playback session failed", "error", err)
 	}
-	if !active {
-		return nil
-	}
 	return p.engine.Deactivate(ctx)
 }
 
 func (p *Player) Next(ctx context.Context) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	if err := p.wake(ctx); err != nil {
 		return err
 	}
@@ -519,8 +538,11 @@ func (p *Player) passHanded(ctx context.Context) error {
 }
 
 func (p *Player) Prev(ctx context.Context) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 	if err := p.wake(ctx); err != nil {
 		return err
 	}
@@ -547,8 +569,11 @@ func (p *Player) Prev(ctx context.Context) error {
 }
 
 func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 
 	p.mu.Lock()
 	if p.list != nil {
@@ -569,8 +594,11 @@ func (p *Player) SetShuffle(ctx context.Context, enabled bool) error {
 }
 
 func (p *Player) SetRepeat(ctx context.Context, mode domain.RepeatMode) error {
-	p.operations.Lock()
-	defer p.operations.Unlock()
+	ctx, end, err := p.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
 
 	p.mu.Lock()
 	if p.list != nil {
@@ -644,10 +672,25 @@ func (p *Player) Transfer(ctx context.Context, deviceID string) error {
 	return nil
 }
 
-func (p *Player) remoteDevice() string {
+func (p *Player) playRemotely(ctx context.Context, request domain.PlaybackRequest) (bool, error) {
+	p.mu.Lock()
+	request.DeviceID = p.remoteID
+	p.mu.Unlock()
+	if request.DeviceID == "" {
+		return false, nil
+	}
+
+	err := p.catalog.StartPlayback(ctx, request)
+	if !errors.Is(err, domain.ErrDeviceNotFound) {
+		return true, err
+	}
+	p.log.Warn("remote device is gone, playing here", "error", err)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.remoteID
+	if p.remoteID == request.DeviceID {
+		p.remoteID = ""
+	}
+	return false, nil
 }
 
 func (p *Player) ownsDeviceLocked(device domain.ConnectDevice) bool {

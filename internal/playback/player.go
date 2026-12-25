@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -26,8 +27,8 @@ const (
 	metadataRetry     = 30 * time.Second
 	metadataCacheSize = 500
 	replaceLead       = 300 * time.Millisecond
-	extendRetryMin    = 2 * time.Second
-	extendRetryMax    = time.Minute
+	retryMin          = 2 * time.Second
+	retryMax          = time.Minute
 )
 
 type Catalog interface {
@@ -69,6 +70,8 @@ type Player struct {
 	keeperDone   chan struct{}
 
 	mu            sync.Mutex
+	session       context.Context
+	endSession    context.CancelFunc
 	raw           domain.PlayerState
 	view          domain.PlayerState
 	active        bool
@@ -111,6 +114,7 @@ func NewPlayer(log *slog.Logger, engine domain.PlayerEngine, catalog Catalog, bu
 		metadata:     make(map[string]domain.Track),
 		changed:      make(chan struct{}),
 	}
+	p.session, p.endSession = context.WithCancel(ctx)
 	p.loadSession()
 	p.view = p.composeLocked()
 	engine.Observe(p.onEngineUpdate)
@@ -132,6 +136,26 @@ func (p *Player) Close() {
 			p.handoffTimer.Stop()
 		}
 	})
+}
+
+func (p *Player) begin(ctx context.Context) (context.Context, func(), error) {
+	p.mu.Lock()
+	session := p.session
+	p.mu.Unlock()
+
+	p.operations.Lock()
+	ctx, cancel := context.WithCancel(ctx)
+	detach := context.AfterFunc(session, cancel)
+	end := func() {
+		detach()
+		cancel()
+		p.operations.Unlock()
+	}
+	if err := errors.Join(session.Err(), ctx.Err()); err != nil {
+		end()
+		return nil, nil, err
+	}
+	return ctx, end, nil
 }
 
 func (p *Player) State() domain.PlayerState {
