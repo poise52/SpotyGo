@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"os"
 	"runtime/debug"
 	"time"
 
 	"spotygo/internal/api"
 	"spotygo/internal/domain"
 	"spotygo/internal/nowplaying"
+	"spotygo/internal/output"
 	"spotygo/internal/playback"
 	"spotygo/internal/service"
 	"spotygo/internal/soloist"
@@ -26,6 +26,7 @@ const (
 
 	memoryLimit         = 64 << 20
 	playbackStopTimeout = 3 * time.Second
+	previousExitTimeout = 3 * time.Second
 )
 
 func Run(embeddedAssets fs.FS) error {
@@ -37,14 +38,10 @@ func Run(embeddedAssets fs.FS) error {
 		return fmt.Errorf("prepare frontend assets: %w", err)
 	}
 
-	outputErr := redirectOutput(AppName)
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+	outputErr := output.Redirect(AppName, 0)
+	logger := slog.New(slog.NewTextHandler(output.Stdout{}, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
-
-	if outputErr != nil {
-		logger.Warn("redirect output to log file failed", "error", outputErr)
-	}
 
 	settingsStore, err := storage.NewSettingsStore(AppName)
 	if err != nil {
@@ -160,6 +157,12 @@ func Run(embeddedAssets fs.FS) error {
 			}
 		},
 	})
+
+	if outputErr != nil {
+		if err := output.Redirect(AppName, previousExitTimeout); err != nil {
+			logger.Warn("redirect output to log file failed", "error", err)
+		}
+	}
 
 	bus.SetApp(wailsApp)
 	authClient.SetURLOpener(wailsApp.Browser.OpenURL)
