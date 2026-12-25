@@ -108,6 +108,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dmg"
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" bin/SpotyGo.signed.dmg
           codesign --verify --deep --strict "$RUNNER_TEMP/dmg/SpotyGo.app"
+          test ! -e "$RUNNER_TEMP/dmg/SpotyGo.app/Contents/Resources/Assets.car"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

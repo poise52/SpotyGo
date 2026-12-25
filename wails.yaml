@@ -32,6 +32,9 @@ darwin:
   minimum_version: "12.0"
   signing:
     identity: "-"
+hooks:
+  before_package:
+    script: build/darwin/use-app-icon.sh
 targets:
   darwin/arm64:
     tags: [purego]
