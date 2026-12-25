@@ -134,6 +134,9 @@ function openFullSearch() {
     <div class="flex h-11 items-center gap-2.5 border-b border-border px-3.5">
       <Search class="size-4 shrink-0 text-muted-foreground" />
       <input
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
         v-model="query"
         type="text"
         autofocus

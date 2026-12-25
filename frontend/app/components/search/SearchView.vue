@@ -184,6 +184,9 @@ const displayedPlaylists = computed(() => {
         <div class="relative flex-1 max-w-[460px]">
           <Search class="size-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
             :value="inputValue"
             type="text"
             :placeholder="t('search.inputPlaceholder')"
@@ -260,7 +263,7 @@ const displayedPlaylists = computed(() => {
       <div v-else class="flex flex-col gap-8 pb-6">
         <div
           v-if="activeTab === 'all' && topResult"
-          class="grid grid-cols-1 lg:grid-cols-[minmax(260px,0.8fr)_1.2fr] gap-5"
+          class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-5"
         >
           <div v-if="topResult" class="flex flex-col gap-3 min-w-0">
             <h2 class="font-heading text-lg font-bold text-foreground">
